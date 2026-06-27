@@ -61,9 +61,19 @@ where
     ///
     /// The indices of a borrowed vector can be in an incorrect order. Then this
     /// method can change some components before it panics.
+    ///
+    /// Panics if the storage of `rhs` gives different numbers of indices and
+    /// values. `self` does not change in this case.
     fn add_scaled_assign(&mut self, factor: T, rhs: &GenericSparseVec<Idx, T, S2>) {
         let lhs_slice = self.storage.values_mut();
         let (indices, values) = (rhs.storage.indices(), rhs.storage.values());
+        assert_eq!(
+            indices.len(),
+            values.len(),
+            "the sparse storage gives different numbers of indices and values. \
+             Give one value for each index."
+        );
+
         // The last index of a canonical vector is its largest index. This check
         // thus finds an index beyond the length before a component changes.
         if let Some(&last) = indices.last() {
