@@ -4,11 +4,14 @@
 //! The two fixed capacities are different, because the two sides can have
 //! different capacities.
 
-use proptest::collection::vec;
+use std::collections::BTreeMap;
+
+use proptest::collection::{btree_map, vec};
 use proptest::prop_assert_eq;
 use test_strategy::proptest;
 
 use vectors::dense::{DenseArrayVec, DenseSlice, DenseVec};
+use vectors::sparse::{SparseArrayVec, SparseSlice, SparseVec};
 use vectors::{Distance, Dot, TryFromIterator};
 
 /// The bits of the product and of the squared distance.
@@ -47,6 +50,35 @@ fn dense_storages_give_bit_identical_results(
         DenseVec::try_from_iter(right_values.iter().copied()).unwrap(),
         DenseArrayVec::<f64, 32>::try_from_iter(right_values.iter().copied()).unwrap(),
         DenseSlice::from_slice(&right_values),
+    );
+
+    let results = [
+        row!(left.0, right),
+        row!(left.1, right),
+        row!(left.2, right),
+    ];
+
+    prop_assert_eq!(results, [[results[0][0]; 3]; 3]);
+}
+
+#[proptest]
+fn sparse_storages_give_bit_identical_results(
+    #[strategy(btree_map(0_u16..32, -1e3_f64..1e3, 0..16))] left_entries: BTreeMap<u16, f64>,
+    #[strategy(btree_map(0_u16..32, -1e3_f64..1e3, 0..16))] right_entries: BTreeMap<u16, f64>,
+) {
+    let (left_indices, left_values): (Vec<u16>, Vec<f64>) =
+        left_entries.clone().into_iter().unzip();
+    let (right_indices, right_values): (Vec<u16>, Vec<f64>) =
+        right_entries.clone().into_iter().unzip();
+    let left = (
+        SparseVec::try_from_iter(left_entries.clone()).unwrap(),
+        SparseArrayVec::<u16, f64, 16>::try_from_iter(left_entries).unwrap(),
+        SparseSlice::try_from_slices(&left_indices, &left_values).unwrap(),
+    );
+    let right = (
+        SparseVec::try_from_iter(right_entries.clone()).unwrap(),
+        SparseArrayVec::<u16, f64, 32>::try_from_iter(right_entries).unwrap(),
+        SparseSlice::try_from_slices(&right_indices, &right_values).unwrap(),
     );
 
     let results = [

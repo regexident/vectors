@@ -10,15 +10,16 @@ use crate::{
 
 use super::{GenericSparseVec, SparseStorage, SparseVector, galloping_seek};
 
-impl<Idx, T, S> Dot for GenericSparseVec<Idx, T, S>
+impl<Idx, T, S, S2> Dot<GenericSparseVec<Idx, T, S2>> for GenericSparseVec<Idx, T, S>
 where
     Idx: Ord + Copy,
     T: Copy + Mul<Output = T> + Zero + Add<Output = T>,
     S: SparseStorage<Idx, T>,
+    S2: SparseStorage<Idx, T>,
 {
     type Output = T;
 
-    fn dot(&self, rhs: &Self) -> Self::Output {
+    fn dot(&self, rhs: &GenericSparseVec<Idx, T, S2>) -> Self::Output {
         let (lhs_i, lhs_v) = (self.storage.indices(), self.storage.values());
         let (rhs_i, rhs_v) = (rhs.storage.indices(), rhs.storage.values());
         if lhs_i.is_empty() || rhs_i.is_empty() {

@@ -6,15 +6,16 @@ use crate::Distance;
 
 use super::{GenericSparseVec, SparseStorage};
 
-impl<Idx, T, S> Distance for GenericSparseVec<Idx, T, S>
+impl<Idx, T, S, S2> Distance<GenericSparseVec<Idx, T, S2>> for GenericSparseVec<Idx, T, S>
 where
     Idx: Ord + Copy,
     T: Copy + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Zero,
     S: SparseStorage<Idx, T>,
+    S2: SparseStorage<Idx, T>,
 {
     type Output = T;
 
-    fn squared_distance(&self, rhs: &Self) -> Self::Output {
+    fn squared_distance(&self, rhs: &GenericSparseVec<Idx, T, S2>) -> Self::Output {
         let (left_i, left_v) = (self.storage.indices(), self.storage.values());
         let (right_i, right_v) = (rhs.storage.indices(), rhs.storage.values());
 

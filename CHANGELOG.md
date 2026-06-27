@@ -22,13 +22,13 @@ Please make sure to add your changes to the appropriate categories:
 
 - `DenseSlice`, a dense vector that borrows a `&[T]` and gives read access only, with its storage `DenseSliceStorage`. The vector is `Copy` and does not need `std` or `alloc`. `DenseSlice::from_slice` is a `const fn`, so a `static` item can contain the vector.
 - `as_slice` on each dense vector, which gives a `DenseSlice` of the same components without a copy.
-- `dot`, `squared_distance`, and `distance` accept two dense vectors with different storages, such as `Vec`, `ArrayVec`, and a slice.
 - `DenseSlice::to_vec`, which copies the components into a `DenseVec`. It requires the feature `alloc`.
 - `DenseVec::resize`, which changes the number of components and gives each new component a given value, as `Vec::resize` does. It requires the feature `alloc`.
 - `SparseSlice`, a sparse vector that borrows a `&[Idx]` and a `&[T]` and gives read access only, with its storage `SparseSliceStorage`. The vector is `Copy` and does not need `std` or `alloc`. It can contain stored zeros. `SparseSlice::from_canonical_slices` is a `const fn`, so a `static` item can contain the vector. This function trusts the caller to give strictly increasing indices.
 - `SparseSlice::try_from_slices`, which creates a `SparseSlice` after a check of the lengths and of the order of the indices. It returns the new error type `SparseSliceStorageError`, which implements `Display` and `core::error::Error`.
 - `as_slice` on each sparse vector, which gives a `SparseSlice` of the same entries without a copy or a check of the order.
 - `SparseSlice::to_vec`, which copies the entries that are not zero into a `SparseVec`. It requires the feature `alloc`.
+- `dot`, `squared_distance`, and `distance` accept two dense vectors, or two sparse vectors, with different storages, such as `Vec`, `ArrayVec`, and a slice.
 
 ### Changed
 
