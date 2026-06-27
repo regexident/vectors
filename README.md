@@ -8,88 +8,142 @@ Sparse & dense vectors for use in high dimensional vector spaces.
 
 ## Usage
 
+`DenseVec` stores each component of a vector. `SparseVec` stores only the non-zero entries, as pairs of an index and a value. The trait `Dot` gives the dot product. The trait `Distance` gives the squared distance and the Euclidean distance.
+
+- `dot` accepts two dense vectors, two sparse vectors, or one of each in either order.
+- `squared_distance` and `distance` accept two dense vectors, two sparse vectors, or a dense vector and then a sparse vector.
+
+Two dense vectors must have the same type, and so must two sparse vectors. The type includes the storage and, for a fixed capacity, `N`. A dense vector and a sparse vector can use different storages.
+
+Two dense vectors must also have the same length. If the lengths differ, these methods panic.
+
 ```rust
-use vectors::dense::DenseVector;
-use vectors::sparse::SparseVector;
-use vectors::{Distance, Dot};
+use vectors::dense::DenseVec;
+use vectors::sparse::SparseVec;
+use vectors::{Distance, Dot, TryFromIterator};
 
-fn main() {
-    // Dense vectors (heap-allocated)
-    let dense_1 = DenseVector::from(vec![0.0, 0.5, 1.0, 2.0, 4.0]);
-    let dense_2 = DenseVector::from(vec![0.1, 0.2, 0.3, 0.4, 0.0]);
+// Dense vectors (heap-allocated)
+let dense_1: DenseVec<f64> = DenseVec::try_from_iter([2.0, 0.0, 3.0, 0.0]).unwrap();
+let dense_2: DenseVec<f64> = DenseVec::try_from_iter([2.0, 0.0, 0.0, 4.0]).unwrap();
 
-    let dot = dense_1.dot(&dense_2);
-    let dist = dense_1.distance(&dense_2);
+assert!((dense_1.dot(&dense_2) - 4.0).abs() < 1e-10);
+assert!((dense_1.squared_distance(&dense_2) - 25.0).abs() < 1e-10);
+assert!((dense_1.distance(&dense_2) - 5.0).abs() < 1e-10);
 
-    println!("Dense dot: {:?}, distance: {:?}", dot, dist);
+// Sparse vectors (heap-allocated) with the same components
+let sparse_1: SparseVec<usize, f64> = SparseVec::try_from_iter([(0, 2.0), (2, 3.0)]).unwrap();
+let sparse_2: SparseVec<usize, f64> = SparseVec::try_from_iter([(0, 2.0), (3, 4.0)]).unwrap();
 
-    // Sparse vectors (heap-allocated, Idx = usize via type inference)
-    let sparse_1 = SparseVector::try_from(vec![(0usize, 0.2), (2usize, 0.2), (4usize, 0.3), (6usize, 0.4)]).unwrap();
-    let sparse_2 = SparseVector::try_from(vec![(0usize, 0.2), (3usize, 0.4), (5usize, 0.2), (6usize, 0.6)]).unwrap();
+assert!((sparse_1.dot(&sparse_2) - 4.0).abs() < 1e-10);
+assert!((sparse_1.squared_distance(&sparse_2) - 25.0).abs() < 1e-10);
+assert!((sparse_1.distance(&sparse_2) - 5.0).abs() < 1e-10);
 
-    let dot = sparse_1.dot(&sparse_2);
-    let dist = sparse_1.distance(&sparse_2);
-
-    println!("Sparse dot: {:?}, distance: {:?}", dot, dist);
-
-    // Cross-type operations
-    let dot = dense_1.dot(&sparse_1);
-    println!("Cross-type dot: {:?}", dot);
-}
+// One dense vector and one sparse vector
+assert!((dense_1.dot(&sparse_2) - 4.0).abs() < 1e-10);
+assert!((sparse_2.dot(&dense_1) - 4.0).abs() < 1e-10);
+assert!((dense_1.squared_distance(&sparse_2) - 25.0).abs() < 1e-10);
+assert!((dense_1.distance(&sparse_2) - 5.0).abs() < 1e-10);
 ```
 
 ## Constructing sparse vectors
 
-Sparse vectors enforce sorted, unique, non-zero invariants:
+A sparse vector holds its entries in strictly increasing order of the indices, and it holds no zero values. Each constructor handles its input differently:
+
+- `try_from_iter` expects sorted input with unique indices. It first removes the zero values. Then it returns an error if an index is out of order or occurs twice.
+- `from_iter_lossy` accepts input in any order. It sorts the entries and removes the zero values. If an index occurs more than once, it keeps one of the values, but does not specify which one.
+- `from_canonical_pairs` creates the storage of a sparse vector and trusts the caller. The caller must give strictly increasing indices and no zero values. Only debug builds check the order. No build checks for zero values. A storage with a fixed capacity `N` discards the entries after the first `N` without an error.
 
 ```rust
-use vectors::sparse::SparseVector;
+use vectors::sparse::{
+    FromCanonicalPairs, SparseVec, SparseVecStorage, SparseVecStorageError, SparseVector,
+};
+use vectors::{FromIteratorLossy, TryFromIterator};
 
-// Returns `Err` on invalid input (unsorted or duplicates). Zero-valued entries are dropped.
-let v = SparseVector::try_from(vec![(0usize, 1.0), (2usize, 3.0), (5usize, 4.0)]).unwrap();
+// Sorted input. The zero value at index 2 is removed.
+let v: SparseVec<usize, f64> =
+    SparseVec::try_from_iter([(0, 1.0), (2, 0.0), (5, 4.0)]).unwrap();
+assert_eq!(v.iter().collect::<Vec<_>>(), [(0, 1.0), (5, 4.0)]);
 
-// Trusted fast path (caller guarantees sorted, unique, non-zero)
-let v = SparseVector::from_sorted_unchecked(vec![(0usize, 1.0), (2usize, 3.0)]);
+// Unsorted input is an error.
+let error = SparseVec::<usize, f64>::try_from_iter([(5, 4.0), (0, 1.0)]).unwrap_err();
+assert_eq!(error, SparseVecStorageError::UnsortedIndices { index: 0 });
 
-// Automatically sorts, deduplicates, and drops zeros
-let v = SparseVector::from_unsorted(vec![(5usize, 4.0), (0usize, 1.0), (1usize, 0.0)]);
-assert_eq!(v.iter().collect::<Vec<_>>(), vec![(0usize, 1.0), (5usize, 4.0)]);
+// A duplicate index is an error.
+let error = SparseVec::<usize, f64>::try_from_iter([(2, 1.0), (2, 3.0)]).unwrap_err();
+assert_eq!(error, SparseVecStorageError::DuplicateIndices { index: 2 });
+
+// Input in any order. The zero value at index 1 is removed.
+let v: SparseVec<usize, f64> = SparseVec::from_iter_lossy([(5, 4.0), (1, 0.0), (0, 1.0)]);
+assert_eq!(v.iter().collect::<Vec<_>>(), [(0, 1.0), (5, 4.0)]);
+
+// Trusted input: the caller guarantees the order and gives no zero values
+let storage = SparseVecStorage::from_canonical_pairs([(0, 1.0), (2, 3.0)]);
+let v: SparseVec<usize, f64> = SparseVec::from(storage);
+assert_eq!(v.iter().collect::<Vec<_>>(), [(0, 1.0), (2, 3.0)]);
 ```
 
 ## Custom index types
 
-`SparseVector` is generic over the index type `Idx`. Any `Ord + Copy` type works:
+The index type of a sparse vector must implement the trait `vectors::Index`. The crate implements this trait for `u8`, `u16`, `u32`, `u64`, and `usize`.
+
+You can implement `Index` for your own type. The type must also implement `Copy`, `Ord`, `AddAssign`, `vectors::FromUsize`, and the traits `Zero` and `One` of the crate [`num-traits`](https://crates.io/crates/num-traits). These two traits also require `Add` and `Mul`.
+
+The distance from a dense vector to a sparse vector also requires that the index type implements `Into<usize>`. Of the types above, only `u8`, `u16`, and `usize` do this.
 
 ```rust
-use vectors::sparse::{SparseVector, SparseVec};
+use vectors::sparse::{SparseVec, SparseVector};
+use vectors::TryFromIterator;
 
-// Using u32 indices
-let v: SparseVector<u32, f64, Vec<(u32, f64)>> = SparseVector::try_from(vec![(0u32, 1.0), (2u32, 3.0)]).unwrap();
-
-// Using the SparseVec type alias (Idx first)
-let v: SparseVec<usize, f64> = SparseVec::from_sorted_unchecked(vec![(0usize, 1.0), (2usize, 3.0)]);
+// `u32` indices. The index type is the first parameter of `SparseVec`.
+let v: SparseVec<u32, f64> =
+    SparseVec::try_from_iter([(0, 1.0), (4_000_000_000, 3.0)]).unwrap();
+assert_eq!(v.indices(), [0, 4_000_000_000]);
 ```
 
 ## Stack-allocated variants
 
-For fixed-size vectors, use the stack variants:
+`DenseArrayVec` and `SparseArrayVec` store their data inline, with a fixed capacity `N`. They do not need the feature `alloc`.
+
+- `try_from_iter` returns an error if the input does not fit. In a sparse vector, zero values do not use capacity.
+- `from_iter_lossy` keeps the first `N` items of the input and discards the other items. A sparse vector then sorts these items and removes zero values and duplicate indices. Thus it can hold fewer than `N` entries, even if the discarded items had non-zero values.
 
 ```rust
-use vectors::dense::DenseArrayVec;
-use vectors::sparse::SparseArrayVec;
+use vectors::dense::{DenseArrayVec, DenseArrayVecStorageError, DenseVector};
+use vectors::sparse::{SparseArrayVec, SparseArrayVecStorageError, SparseVector};
+use vectors::{FromIteratorLossy, TryFromIterator};
 
+// Dense vector with capacity 4
 let v: DenseArrayVec<f64, 4> = DenseArrayVec::try_from_iter([1.0, 2.0, 3.0, 4.0]).unwrap();
+assert_eq!(v.values(), [1.0, 2.0, 3.0, 4.0]);
 
-// Stack-allocated sparse vector with capacity 6
-let v: SparseArrayVec<usize, f64, 6> = SparseArrayVec::try_from_iter(vec![(0usize, 1.0), (2usize, 3.0)]).unwrap();
+let result = DenseArrayVec::<f64, 4>::try_from_iter([1.0, 2.0, 3.0, 4.0, 5.0]);
+assert!(matches!(
+    result,
+    Err(DenseArrayVecStorageError::StorageExceeded { excess: 1 })
+));
+
+// Sparse vector with capacity 2. The zero value does not use capacity.
+let v: SparseArrayVec<usize, f64, 2> =
+    SparseArrayVec::try_from_iter([(0, 1.0), (1, 0.0), (2, 3.0)]).unwrap();
+assert_eq!(v.iter().collect::<Vec<_>>(), [(0, 1.0), (2, 3.0)]);
+
+let error = SparseArrayVec::<usize, f64, 2>::try_from_iter([(0, 1.0), (1, 2.0), (2, 3.0)])
+    .unwrap_err();
+assert_eq!(error, SparseArrayVecStorageError::StorageExceeded { excess: 1 });
+
+// Only the first two items are read. One of them is zero.
+let v: SparseArrayVec<usize, f64, 2> =
+    SparseArrayVec::from_iter_lossy([(5, 4.0), (1, 0.0), (0, 1.0)]);
+assert_eq!(v.iter().collect::<Vec<_>>(), [(5, 4.0)]);
 ```
 
 ## Feature flags
 
-| Feature | Default | Description |
-|---------|---------|-------------|
-| `std`   | yes     | Enables the standard library. Without this the crate is `no_std`. |
-| `libm`  | no      | Uses `libm` for `Real::sqrt` under `no_std`. |
+| Feature | Default           | Description |
+|---------|-------------------|-------------|
+| `std`   | yes               | Enables the standard library and the feature `alloc`. Without `std`, the crate is `no_std`. |
+| `alloc` | yes (through `std`) | Enables the `Vec`-backed types, such as `DenseVec` and `SparseVec`. |
+| `libm`  | no                | Provides `Distance::distance` without `std`, through the crate `libm`. |
 
 ## License
 
