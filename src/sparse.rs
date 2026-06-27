@@ -1,10 +1,14 @@
 //! Sparse vector representations.
 //!
-//! Sparse vectors store only non-zero `(index, value)` pairs and enforce
-//! sorted, unique keys. The storage uses a SoA (Struct-of-Arrays) layout:
-//! `indices: SI` and `values: SV`. The generic `SparseVector<Idx, T, S>`
-//! is parameterized by the index type `Idx`, the value type `T`, and the
-//! backing storages `SI` (indices) and `SV` (values).
+//! Sparse vectors store `(index, value)` pairs in the order of their indices.
+//! The indices are unique. The components without a pair are zero.
+//! `try_from_iter` and `from_iter_lossy` do not store zero values, but a
+//! [`SparseSlice`] can contain them.
+//!
+//! The storage uses a SoA (Struct-of-Arrays) layout: `indices: SI` and
+//! `values: SV`. The generic `SparseVector<Idx, T, S>` is parameterized by
+//! the index type `Idx`, the value type `T`, and the backing storages `SI`
+//! (indices) and `SV` (values).
 //!
 //! ## Type aliases
 //!
@@ -12,6 +16,7 @@
 //! |-------|---------------|---------------|-------------|
 //! | `SparseVec<Idx, T>` | `Vec<Idx>` | `Vec<T>` | Heap-allocated |
 //! | `SparseArrayVec<Idx, T, const N>` | `ArrayVec<Idx, N>` | `ArrayVec<T, N>` | Stack-allocated, fixed capacity |
+//! | `SparseSlice<'a, Idx, T>` | `&'a [Idx]` | `&'a [T]` | Borrowed, read access only |
 
 use std::fmt;
 use std::marker::PhantomData;
@@ -44,7 +49,7 @@ pub use self::storage::*;
 /// pairs, sorted by index.
 ///
 /// Unlike [`DenseVector`](crate::dense::DenseVector), sparse vectors
-/// only store non-zero entries. The index type is generic, allowing
+/// do not have to store zero components. The index type is generic, allowing
 /// compact representations (e.g. `u32` for low-dimensional spaces).
 pub trait SparseVector: Vector {
     /// The unsigned integer type used for component indices.
@@ -66,7 +71,7 @@ pub trait SparseVector: Vector {
 }
 
 /// A sparse vector backed by SoA storage: `indices: SI` and `values: SV`.
-#[derive(Default, Clone, Eq, PartialEq)]
+#[derive(Default, Copy, Clone, Eq, PartialEq)]
 pub struct GenericSparseVec<Idx, T, S> {
     pub(crate) storage: S,
     _phantom: PhantomData<(Idx, T)>,
@@ -88,6 +93,50 @@ pub type SparseVec<Idx, T> = GenericSparseVec<Idx, T, SparseVecStorage<Idx, T>>;
 /// Stack-allocated sparse vector with capacity `N`.
 pub type SparseArrayVec<Idx, T, const N: usize> =
     GenericSparseVec<Idx, T, SparseArrayVecStorage<Idx, T, N>>;
+
+/// Borrowed sparse vector with read access only.
+///
+/// The vector is `Copy` if `Idx` and `T` are `Copy`, and it does not need an
+/// allocator. It borrows one slice of indices and one slice of values.
+pub type SparseSlice<'a, Idx, T> = GenericSparseVec<Idx, T, SparseSliceStorage<'a, Idx, T>>;
+
+impl<'a, Idx, T> SparseSlice<'a, Idx, T> {
+    /// Creates a vector from slices that the caller guarantees to be canonical.
+    ///
+    /// The entry at position `i` has the index `indices[i]` and the value
+    /// `values[i]`. The indices must be strictly increasing.
+    ///
+    /// This function does not check the order of the indices. An incorrect
+    /// order is a logic error: operations on the vector can then give incorrect
+    /// results, but they do not cause undefined behavior.
+    ///
+    /// This function does not copy data. It is a `const fn`, so a `static`
+    /// item can contain the vector.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vectors::Dot;
+    /// use vectors::dense::DenseSlice;
+    /// use vectors::sparse::SparseSlice;
+    ///
+    /// static WEIGHTS: DenseSlice<'static, f32> = DenseSlice::from_slice(&[0.5, -1.0, 2.0]);
+    /// static FEATURES: SparseSlice<'static, u32, f32> =
+    ///     SparseSlice::from_canonical_slices(&[0, 2], &[1.0, 3.0]);
+    ///
+    /// assert!((FEATURES.dot(&WEIGHTS) - 6.5).abs() < 1e-6);
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if `indices` and `values` have different lengths.
+    pub const fn from_canonical_slices(indices: &'a [Idx], values: &'a [T]) -> Self {
+        Self {
+            storage: SparseSliceStorage::from_canonical_slices(indices, values),
+            _phantom: PhantomData,
+        }
+    }
+}
 
 impl<Idx, T, S> GenericSparseVec<Idx, T, S>
 where
@@ -196,5 +245,94 @@ where
 
     fn into_iter(self) -> impl Iterator<Item = (Self::Index, Self::Value)> {
         self.storage.into_iter()
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod tests {
+    use crate::dense::DenseSlice;
+    use crate::{Distance, Dot};
+
+    use super::*;
+
+    static WEIGHTS: DenseSlice<'static, f32> = DenseSlice::from_slice(&[0.5, -1.0, 2.0, 4.0]);
+    static FEATURES: SparseSlice<'static, u16, f32> =
+        SparseSlice::from_canonical_slices(&[1, 3], &[2.0, 1.0]);
+
+    #[test]
+    fn static_slice_gives_products_with_static_dense_slice() {
+        assert_eq!(FEATURES.dot(&WEIGHTS), 2.0);
+        assert_eq!(WEIGHTS.dot(&FEATURES), 2.0);
+        assert_eq!(WEIGHTS.squared_distance(&FEATURES), 22.25);
+    }
+
+    #[test]
+    fn slice_reads_borrowed_entries() {
+        let indices: [u8; 3] = [1, 4, 9];
+        let values = [0.5, 0.0, -2.0];
+        let slice = SparseSlice::from_canonical_slices(&indices, &values);
+        let expected = [(1, 0.5), (4, 0.0), (9, -2.0)];
+
+        assert!(std::ptr::eq(slice.indices(), &indices[..]));
+        assert!(std::ptr::eq(slice.values(), &values[..]));
+        assert_eq!(slice.len(), 3);
+        assert!(!slice.is_empty());
+        assert_eq!(slice.iter().collect::<Vec<_>>(), expected);
+        assert_eq!(slice.into_iter().collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
+    #[should_panic(expected = "parallel slice length mismatch")]
+    fn from_canonical_slices_panics_on_more_indices_than_values() {
+        let _ = SparseSlice::<u8, f64>::from_canonical_slices(&[1, 4], &[0.5]);
+    }
+
+    #[test]
+    #[should_panic(expected = "parallel slice length mismatch")]
+    fn from_canonical_slices_panics_on_more_values_than_indices() {
+        let _ = SparseSlice::<u8, f64>::from_canonical_slices(&[1], &[0.5, 2.0]);
+    }
+
+    #[test]
+    fn slice_is_copied_out_of_a_static_item() {
+        // A binding by value moves out of the `static`, so the vector is `Copy`.
+        let features = FEATURES;
+        let copy = features;
+
+        assert_eq!(features.indices(), [1, 3]);
+        assert_eq!(copy.values(), [2.0, 1.0]);
+    }
+
+    #[test]
+    fn default_slice_is_the_empty_vector() {
+        let empty: SparseSlice<'static, u16, f32> = SparseSlice::default();
+
+        assert!(empty.is_empty());
+        assert_eq!(empty.indices(), [0_u16; 0]);
+        assert_eq!(empty.values(), [0.0_f32; 0]);
+    }
+
+    #[test]
+    fn slices_are_equal_if_their_stored_entries_are_equal() {
+        fn equal<V: Eq>(left: &V, right: &V) -> bool {
+            left == right
+        }
+
+        let slice =
+            |indices, values| SparseSlice::<u8, i32>::from_canonical_slices(indices, values);
+        let entries = slice(&[1, 4], &[5, 7]);
+        let same_entries_in_other_memory = slice(&[1, 4, 9], &[5, 7, 0]);
+
+        assert!(equal(&entries, &slice(&[1, 4], &[5, 7])));
+        assert!(!equal(&entries, &slice(&[1, 3], &[5, 7])));
+        assert!(!equal(&entries, &slice(&[1, 4], &[5, 8])));
+        assert!(!equal(&entries, &same_entries_in_other_memory));
+    }
+
+    #[test]
+    fn debug_shows_the_entries_with_stored_zeros() {
+        let slice = SparseSlice::<u8, f64>::from_canonical_slices(&[1, 3], &[0.5, 0.0]);
+
+        assert_eq!(format!("{slice:?}"), "[(1, 0.5), (3, 0.0)]");
     }
 }
