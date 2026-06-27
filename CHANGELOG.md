@@ -29,6 +29,7 @@ Please make sure to add your changes to the appropriate categories:
 - `as_slice` on each sparse vector, which gives a `SparseSlice` of the same entries without a copy or a check of the order.
 - `SparseSlice::to_vec`, which copies the entries that are not zero into a `SparseVec`. It requires the feature `alloc`.
 - `dot`, `squared_distance`, and `distance` accept two dense vectors, or two sparse vectors, with different storages, such as `Vec`, `ArrayVec`, and a slice.
+- The trait `ToUsize`, which converts an index to `usize`, or gives `None` if `usize` cannot represent the value. The crate implements it for `u8`, `u16`, `u32`, `u64`, and `usize`.
 
 ### Changed
 
@@ -37,6 +38,7 @@ Please make sure to add your changes to the appropriate categories:
 - Breaking: `try_from_iter` of a sparse vector now checks the order of all entries, including entries with a zero value. An entry with a zero value that is out of order, or that has the same index as the entry before or after it, is an error. To correct your code, remove the entries with a zero value from the input before the call, or give all entries in strictly increasing order of the indices.
 - Breaking: if the first entry that does not fit in a `SparseArrayVec` is also out of order or a duplicate, `try_from_iter` now returns `UnsortedIndices` or `DuplicateIndices` instead of `StorageExceeded`. To correct your code, handle these two errors for such input.
 - Breaking: the compiler no longer infers the storage of the right operand of `dot`, `squared_distance`, and `distance` from the left operand. If the compiler reports that type annotations are necessary, give the type of the right operand, such as `DenseVec<f64>`.
+- Breaking: `Index` requires the new trait `ToUsize`. To correct your code, implement `ToUsize` for each custom index type.
 
 ### Deprecated
 
@@ -49,10 +51,11 @@ Please make sure to add your changes to the appropriate categories:
 ### Fixed
 
 - The examples in `README.md` called constructors that do not exist. Its table of features omitted `alloc`, and its section about index types said that any `Ord + Copy` type works, but an index type must implement `Index`.
+- `dot` of a dense vector and a sparse vector panicked in a debug build if the dense vector had more components than the maximum value of the index type, for example 256 components with a `u8` index.
 
 ### Performance
 
-- n/a
+- The time of `dot` of a dense vector and a sparse vector now depends on the number of stored entries only, not on the number of dense components.
 
 ### Security
 

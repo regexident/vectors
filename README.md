@@ -17,6 +17,8 @@ The two vectors can use different storages, for example a `Vec` and a slice, or 
 
 Two dense vectors must have the same length. If the lengths differ, these methods panic.
 
+In the dot product of a dense vector and a sparse vector, the dense vector is zero beyond its length. Thus `dot` ignores each entry with an index at or beyond that length. The time for this product depends on the number of stored entries, not on the length.
+
 ```rust
 use vectors::dense::DenseVec;
 use vectors::sparse::SparseVec;
@@ -156,7 +158,7 @@ assert!((owned.as_slice().dot(&FEATURES) - 3.0).abs() < 1e-6);
 
 The index type of a sparse vector must implement the trait `vectors::Index`. The crate implements this trait for `u8`, `u16`, `u32`, `u64`, and `usize`.
 
-You can implement `Index` for your own type. The type must also implement `Copy`, `Ord`, `AddAssign`, `vectors::FromUsize`, and the traits `Zero` and `One` of the crate [`num-traits`](https://crates.io/crates/num-traits). These two traits also require `Add` and `Mul`.
+You can implement `Index` for your own type. The type must also implement `Copy`, `Ord`, `AddAssign`, `vectors::FromUsize`, `vectors::ToUsize`, and the traits `Zero` and `One` of the crate [`num-traits`](https://crates.io/crates/num-traits). These two traits also require `Add` and `Mul`.
 
 The distance from a dense vector to a sparse vector also requires that the index type implements `Into<usize>`. Of the types above, only `u8`, `u16`, and `usize` do this.
 

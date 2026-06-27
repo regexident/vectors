@@ -38,6 +38,12 @@ where
 {
     type Output = T;
 
+    /// The dense vector is zero beyond its length. Thus the entries of `rhs`
+    /// with an index at or beyond the length of `self` do not change the
+    /// result.
+    ///
+    /// The time depends on the number of stored entries of `rhs`, not on the
+    /// length of `self`.
     fn dot(
         &self,
         rhs: &GenericSparseVec<Idx, T, S2>,

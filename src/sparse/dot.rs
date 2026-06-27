@@ -42,6 +42,12 @@ where
 {
     type Output = T;
 
+    /// The dense vector is zero beyond its length. Thus the entries of `self`
+    /// with an index at or beyond the length of `rhs` do not change the
+    /// result.
+    ///
+    /// The time depends on the number of stored entries of `self`, not on the
+    /// length of `rhs`.
     fn dot(&self, rhs: &GenericDenseVec<T, S2>) -> Self::Output {
         dot_mixed(rhs.values(), self.indices(), self.values())
     }
