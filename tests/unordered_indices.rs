@@ -1,6 +1,6 @@
-//! `dot_gallop`, `inner_join`, and the products and distances of a
-//! `SparseSlice` give correct results only if the indices are in increasing
-//! order. These properties give them indices in any order, with duplicates, and
+//! `dot_gallop`, `inner_join`, and the products, distances, and scaled
+//! additions of a `SparseSlice` give correct results only if the indices are in
+//! increasing order. These properties give them indices in any order, with duplicates, and
 //! make sure that they stay memory-safe. Miri detects an access outside of a
 //! slice in the `unsafe` code.
 //!
@@ -10,12 +10,14 @@
 //! end of the long input. The ranges of the indices are small, so that the two
 //! inputs usually have some indices in common.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use proptest::collection::vec;
 use test_strategy::proptest;
 
-use vectors::dense::DenseSlice;
+use vectors::dense::{DenseArrayVec, DenseSlice, DenseVector};
 use vectors::sparse::{SparseSlice, SparseVector, dot_gallop, inner_join};
-use vectors::{Distance, Dot};
+use vectors::{AddScaledAssign, Distance, Dot, TryFromIterator};
 
 #[proptest]
 fn dot_gallop_with_unordered_indices_pairs_only_equal_indices(
@@ -91,6 +93,33 @@ fn sparse_slice_with_unordered_indices_reads_only_its_entries(
         ] {
             assert!(distance >= first.abs_diff(second) as f64);
             assert!(distance <= (first + second) as f64);
+        }
+    }
+}
+
+#[proptest]
+fn add_scaled_assign_with_unordered_indices_adds_each_entry_or_panics(
+    #[strategy(vec(0_u8..40, 0..8))] short: Vec<u8>,
+    #[strategy(vec(0_u8..32, 0..64))] long: Vec<u8>,
+) {
+    // Some indices of the short input are beyond the dense length.
+    for indices in [&short, &long] {
+        let values = vec![1_usize; indices.len()];
+        let slice = SparseSlice::from_canonical_slices(indices, &values);
+        let mut sum: DenseArrayVec<usize, 32> = DenseArrayVec::try_from_iter([0; 32]).unwrap();
+
+        let outcome = catch_unwind(AssertUnwindSafe(|| sum.add_scaled_assign(1, &slice)));
+
+        // Each value is 1, so a component counts the entries with its index.
+        // Without a panic, the components must count all entries.
+        if outcome.is_ok() {
+            let counted: usize = sum.values().iter().sum();
+            assert_eq!(counted, indices.len());
+
+            for &index in indices {
+                let entries = indices.iter().filter(|&&other| other == index).count();
+                assert_eq!(sum.values()[usize::from(index)], entries);
+            }
         }
     }
 }
