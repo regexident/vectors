@@ -55,12 +55,21 @@ where
     /// # Panics
     ///
     /// Panics if an index of `rhs` is at or beyond the length of `self`, because
-    /// the value of this entry has no component. This method can change some
-    /// components before it panics. To accept such an index, make `self` longer
+    /// the value of this entry has no component. If `rhs` is canonical, `self`
+    /// does not change in this case. To accept such an index, make `self` longer
     /// before the call, for example with `DenseVec::resize`.
+    ///
+    /// The indices of a borrowed vector can be in an incorrect order. Then this
+    /// method can change some components before it panics.
     fn add_scaled_assign(&mut self, factor: T, rhs: &GenericSparseVec<Idx, T, S2>) {
         let lhs_slice = self.storage.values_mut();
         let (indices, values) = (rhs.storage.indices(), rhs.storage.values());
+        // The last index of a canonical vector is its largest index. This check
+        // thus finds an index beyond the length before a component changes.
+        if let Some(&last) = indices.last() {
+            component_mut(lhs_slice, last);
+        }
+
         for (&index, &value) in indices.iter().zip(values) {
             // The indices of a borrowed vector can be in any order, so each
             // access to the dense slice is checked.

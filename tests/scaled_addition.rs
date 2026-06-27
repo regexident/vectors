@@ -1,9 +1,10 @@
 //! `add_scaled_assign` computes `self = self + factor * rhs` in place. The
 //! storages do not change the result.
 
+use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use proptest::collection::vec;
+use proptest::collection::{btree_map, vec};
 use proptest::option;
 use proptest::prop_assert_eq;
 use test_strategy::proptest;
@@ -154,6 +155,41 @@ fn add_scaled_assign_of_a_sparse_vector_equals_the_reference_loop_and_the_dense_
     prop_assert_eq!(dense_sum.values(), expected);
 }
 
+#[proptest]
+fn add_scaled_assign_of_a_sparse_vector_adds_each_entry_or_changes_nothing(
+    #[strategy(vec(-100_i32..100, 0..16))] components: Vec<i32>,
+    #[strategy(btree_map(0_u8..24, 1_i32..100, 0..6))] entries: BTreeMap<u8, i32>,
+    #[strategy(-10_i32..10)] factor: i32,
+) {
+    let fits = entries
+        .keys()
+        .all(|&index| usize::from(index) < components.len());
+    let mut expected = components.clone();
+    if fits {
+        for (&index, &value) in &entries {
+            expected[usize::from(index)] += factor * value;
+        }
+    }
+    let mut sum: DenseVec<i32> = DenseVec::try_from_iter(components).unwrap();
+    let sparse: SparseVec<u8, i32> = SparseVec::try_from_iter(entries).unwrap();
+
+    let outcome = catch_unwind(AssertUnwindSafe(|| sum.add_scaled_assign(factor, &sparse)));
+
+    prop_assert_eq!(outcome.is_ok(), fits);
+    prop_assert_eq!(sum.values(), expected);
+}
+
+#[test]
+fn add_scaled_assign_panics_on_an_index_at_the_dense_length_before_a_component_changes() {
+    let mut left: DenseVec<f64> = DenseVec::try_from_iter([1.0, 2.0, 3.0]).unwrap();
+    let right = SparseSlice::from_canonical_slices(&[0_u8, 3], &[5.0, 7.0]);
+
+    let message = panic_message(|| left.add_scaled_assign(2.0, &right));
+
+    assert!(message.contains("beyond the dense length 3"), "{message}");
+    assert_eq!(left.values(), [1.0, 2.0, 3.0]);
+}
+
 #[test]
 fn add_scaled_assign_accepts_an_index_one_below_the_dense_length() {
     let mut left: DenseVec<f64> = DenseVec::try_from_iter([1.0, 2.0, 3.0]).unwrap();
@@ -162,6 +198,20 @@ fn add_scaled_assign_accepts_an_index_one_below_the_dense_length() {
     left.add_scaled_assign(2.0, &right);
 
     assert_eq!(left.values(), [1.0, 2.0, 13.0]);
+}
+
+#[test]
+fn add_scaled_assign_panics_on_a_u64_index_that_is_larger_than_u32_max() {
+    let mut left: DenseVec<f64> = DenseVec::try_from_iter([2.0, 3.0]).unwrap();
+    // The lower 32 bits of the second index are 1, which is within the dense
+    // vector.
+    let right: SparseVec<u64, f64> =
+        SparseVec::try_from_iter([(0, 5.0), ((1 << 32) + 1, 7.0)]).unwrap();
+
+    let message = panic_message(|| left.add_scaled_assign(2.0, &right));
+
+    assert!(message.contains("beyond the dense length 2"), "{message}");
+    assert_eq!(left.values(), [2.0, 3.0]);
 }
 
 #[test]
