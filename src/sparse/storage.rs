@@ -1,3 +1,4 @@
+use core::cmp::Ordering;
 use core::fmt;
 
 use arrayvec::ArrayVec;
@@ -515,6 +516,53 @@ where
 
 // MARK: Slice Storage
 
+/// Errors that can occur when a [`SparseSlice`](super::SparseSlice) is created
+/// from slices with a check.
+#[derive(Clone, Eq, PartialEq, Debug)]
+pub enum SparseSliceStorageError {
+    /// The slice of indices and the slice of values have different lengths.
+    LengthMismatch {
+        /// The length of the slice of indices.
+        indices: usize,
+        /// The length of the slice of values.
+        values: usize,
+    },
+    /// An index is smaller than the index before it.
+    UnsortedIndices {
+        /// The position of the smaller index in the slice of indices.
+        position: usize,
+    },
+    /// An index is equal to the index before it.
+    DuplicateIndices {
+        /// The position of the second occurrence in the slice of indices.
+        position: usize,
+    },
+}
+
+impl fmt::Display for SparseSliceStorageError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::LengthMismatch { indices, values } => write!(
+                f,
+                "the number of indices ({indices}) is different from the number of values \
+                 ({values}). Give one index for each value."
+            ),
+            Self::UnsortedIndices { position } => write!(
+                f,
+                "the index at position {position} is smaller than the index before it. \
+                 Give the indices in strictly increasing order."
+            ),
+            Self::DuplicateIndices { position } => write!(
+                f,
+                "the index at position {position} is equal to the index before it. \
+                 Give each index one time only."
+            ),
+        }
+    }
+}
+
+impl core::error::Error for SparseSliceStorageError {}
+
 /// Borrowed storage for a sparse vector.
 ///
 /// Wraps a shared slice of indices and a shared slice of values with the same
@@ -526,6 +574,37 @@ pub struct SparseSliceStorage<'a, Idx, T> {
 }
 
 impl<'a, Idx, T> SparseSliceStorage<'a, Idx, T> {
+    pub(super) fn try_from_slices(
+        indices: &'a [Idx],
+        values: &'a [T],
+    ) -> Result<Self, SparseSliceStorageError>
+    where
+        Idx: Ord,
+    {
+        if indices.len() != values.len() {
+            return Err(SparseSliceStorageError::LengthMismatch {
+                indices: indices.len(),
+                values: values.len(),
+            });
+        }
+
+        for (preceding, pair) in indices.windows(2).enumerate() {
+            let position = preceding + 1;
+
+            match pair[1].cmp(&pair[0]) {
+                Ordering::Greater => {}
+                Ordering::Equal => {
+                    return Err(SparseSliceStorageError::DuplicateIndices { position });
+                }
+                Ordering::Less => {
+                    return Err(SparseSliceStorageError::UnsortedIndices { position });
+                }
+            }
+        }
+
+        Ok(Self { indices, values })
+    }
+
     pub(super) const fn from_canonical_slices(indices: &'a [Idx], values: &'a [T]) -> Self {
         assert!(
             indices.len() == values.len(),

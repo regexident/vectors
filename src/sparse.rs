@@ -108,6 +108,46 @@ pub type SparseArrayVec<Idx, T, const N: usize> =
 pub type SparseSlice<'a, Idx, T> = GenericSparseVec<Idx, T, SparseSliceStorage<'a, Idx, T>>;
 
 impl<'a, Idx, T> SparseSlice<'a, Idx, T> {
+    /// Creates a vector from slices, after a check of the input.
+    ///
+    /// The entry at position `i` has the index `indices[i]` and the value
+    /// `values[i]`. The slices must have the same length, and the indices must
+    /// be strictly increasing. The values can include zeros, and the vector
+    /// keeps them.
+    ///
+    /// This function does not copy data.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vectors::sparse::{SparseSlice, SparseSliceStorageError, SparseVector};
+    ///
+    /// let indices: [u32; 2] = [3, 8];
+    /// let vector = SparseSlice::try_from_slices(&indices, &[0.5, 2.0]).unwrap();
+    /// assert_eq!(vector.indices(), [3, 8]);
+    ///
+    /// let error = SparseSlice::try_from_slices(&[8_u32, 3], &[0.5, 2.0]).unwrap_err();
+    /// assert_eq!(error, SparseSliceStorageError::UnsortedIndices { position: 1 });
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SparseSliceStorageError::LengthMismatch`] if the lengths are
+    /// different. If the lengths are equal, this function returns an error for
+    /// the first index that is not larger than the index before it:
+    ///
+    /// - [`SparseSliceStorageError::UnsortedIndices`] if the index is smaller
+    /// - [`SparseSliceStorageError::DuplicateIndices`] if the index is equal
+    pub fn try_from_slices(
+        indices: &'a [Idx],
+        values: &'a [T],
+    ) -> Result<Self, SparseSliceStorageError>
+    where
+        Idx: Ord,
+    {
+        SparseSliceStorage::try_from_slices(indices, values).map(Self::from)
+    }
+
     /// Creates a vector from slices that the caller guarantees to be canonical.
     ///
     /// The entry at position `i` has the index `indices[i]` and the value
@@ -365,6 +405,76 @@ mod tests {
             assert_eq!(slice.dot(&dense), 50.0);
             assert_eq!(dense.dot(&slice), 50.0);
             assert_eq!(dense.squared_distance(&slice), 206.0);
+        }
+    }
+
+    #[test]
+    fn try_from_slices_reports_both_lengths_if_they_differ() {
+        let error = SparseSlice::<u8, f64>::try_from_slices(&[1, 4, 9], &[0.5]).unwrap_err();
+        assert_eq!(
+            error,
+            SparseSliceStorageError::LengthMismatch {
+                indices: 3,
+                values: 1
+            }
+        );
+
+        let error = SparseSlice::<u8, f64>::try_from_slices(&[], &[0.5, 2.0]).unwrap_err();
+        assert_eq!(
+            error,
+            SparseSliceStorageError::LengthMismatch {
+                indices: 0,
+                values: 2
+            }
+        );
+    }
+
+    #[test]
+    fn try_from_slices_reports_the_position_of_the_first_unsorted_index() {
+        for (indices, position) in [(&[5, 3, 7, 9], 1), (&[1, 5, 3, 3], 2), (&[1, 5, 7, 6], 3)] {
+            let error = SparseSlice::<u8, f64>::try_from_slices(indices, &[1.0; 4]).unwrap_err();
+
+            assert_eq!(error, SparseSliceStorageError::UnsortedIndices { position });
+        }
+    }
+
+    #[test]
+    fn try_from_slices_reports_the_position_of_the_second_of_two_equal_indices() {
+        for (indices, position) in [(&[3, 3, 7, 9], 1), (&[1, 4, 4, 2], 2), (&[1, 5, 7, 7], 3)] {
+            let error = SparseSlice::<u8, f64>::try_from_slices(indices, &[1.0; 4]).unwrap_err();
+
+            assert_eq!(
+                error,
+                SparseSliceStorageError::DuplicateIndices { position }
+            );
+        }
+    }
+
+    #[test]
+    fn slice_error_is_an_error_that_shows_the_problem_and_the_correction() {
+        for (error, message) in [
+            (
+                SparseSliceStorageError::LengthMismatch {
+                    indices: 3,
+                    values: 1,
+                },
+                "the number of indices (3) is different from the number of values (1). \
+                 Give one index for each value.",
+            ),
+            (
+                SparseSliceStorageError::UnsortedIndices { position: 2 },
+                "the index at position 2 is smaller than the index before it. \
+                 Give the indices in strictly increasing order.",
+            ),
+            (
+                SparseSliceStorageError::DuplicateIndices { position: 4 },
+                "the index at position 4 is equal to the index before it. \
+                 Give each index one time only.",
+            ),
+        ] {
+            let error: Box<dyn core::error::Error> = Box::new(error);
+
+            assert_eq!(error.to_string(), message);
         }
     }
 }
