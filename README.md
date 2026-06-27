@@ -237,6 +237,7 @@ assert_eq!(v.iter().collect::<Vec<_>>(), [(5, 4.0)]);
 | `std`   | yes               | Enables the standard library and the feature `alloc`. Without `std`, the crate is `no_std`. |
 | `alloc` | yes (through `std`) | Enables the `Vec`-backed types, such as `DenseVec` and `SparseVec`. |
 | `libm`  | no                | Provides `Distance::distance` without `std`, through the crate `libm`. |
+| `serde` | no                | Enables serialization of vectors through the crate `serde`. |
 
 ## License
 

@@ -43,6 +43,8 @@ jobs:
           targets: thumbv7em-none-eabihf
       - name: Run `cargo check …` on no-std target
         run: cargo check --target thumbv7em-none-eabihf --no-default-features
+      - name: Run `cargo check …` with the feature `serde` on no-std target
+        run: cargo check --target thumbv7em-none-eabihf --no-default-features --features serde
 
   test:
     name: Test Suite
