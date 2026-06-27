@@ -120,13 +120,15 @@ assert_eq!(v.iter().collect::<Vec<_>>(), [(0, 1.0), (2, 3.0)]);
 
 - `as_slice` borrows any sparse vector as a `SparseSlice`, without a check of the order. Vectors with different storages then have the same type if their index and element types are the same.
 
+- `to_vec` copies a `SparseSlice` into a `SparseVec` without the zero values. It requires the feature `alloc`. In a debug build, it panics if the indices of the other values are not strictly increasing.
+
 A `SparseSlice` can contain stored zeros, and `len` includes them.
 
 `dot` accepts a `SparseSlice` with another `SparseSlice`, or with a dense vector in either order. `squared_distance` and `distance` accept two `SparseSlice` vectors, or a dense vector and then a `SparseSlice`.
 
 ```rust
 use vectors::dense::DenseSlice;
-use vectors::sparse::{SparseSlice, SparseSliceStorageError};
+use vectors::sparse::{SparseSlice, SparseSliceStorageError, SparseVec, SparseVector};
 use vectors::{Distance, Dot};
 
 static WEIGHTS: DenseSlice<'static, f32> = DenseSlice::from_slice(&[0.5, -1.0, 2.0]);
@@ -145,6 +147,11 @@ assert_eq!(error, SparseSliceStorageError::UnsortedIndices { position: 2 });
 // A part of a buffer can be a vector
 let first = SparseSlice::try_from_slices(&indices[..2], &values[..2]).unwrap();
 assert!((first.dot(&FEATURES) - 3.0).abs() < 1e-6);
+
+// `to_vec` copies the entries that are not zero, and `as_slice` borrows them
+let owned: SparseVec<u16, f32> = SparseSlice::from_canonical_slices(&[2, 7], &[1.0, 0.0]).to_vec();
+assert_eq!(owned.indices(), [2]);
+assert!((owned.as_slice().dot(&FEATURES) - 3.0).abs() < 1e-6);
 ```
 
 ## Custom index types
