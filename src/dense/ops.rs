@@ -191,7 +191,7 @@ mod tests {
     use super::*;
 
     use crate::TryFromIterator;
-    use crate::dense::DenseVec;
+    use crate::dense::{DenseArrayVec, DenseVec};
 
     type Vector = DenseVec<f64>;
 
@@ -240,6 +240,16 @@ mod tests {
             subject * 2.0,
             GenericDenseVec::try_from_iter([0.0, 1.0, 2.5, 4.0, 6.0]).unwrap()
         );
+    }
+
+    #[test]
+    fn mul_assign_scales_array_vec_components() {
+        let mut subject: DenseArrayVec<f64, 4> =
+            GenericDenseVec::try_from_iter([0.5, -1.0, 2.0]).unwrap();
+
+        subject *= 2.0;
+
+        assert_eq!(subject.values(), [1.0, -2.0, 4.0]);
     }
 
     #[test]
