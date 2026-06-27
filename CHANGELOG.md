@@ -27,6 +27,7 @@ Please make sure to add your changes to the appropriate categories:
 - `SparseSlice`, a sparse vector that borrows a `&[Idx]` and a `&[T]` and gives read access only, with its storage `SparseSliceStorage`. The vector is `Copy` and does not need `std` or `alloc`. It can contain stored zeros. `SparseSlice::from_canonical_slices` is a `const fn`, so a `static` item can contain the vector. This function trusts the caller to give strictly increasing indices.
 - `SparseSlice::try_from_slices`, which creates a `SparseSlice` after a check of the lengths and of the order of the indices. It returns the new error type `SparseSliceStorageError`, which implements `Display` and `core::error::Error`.
 - `as_slice` on each sparse vector, which gives a `SparseSlice` of the same entries without a copy or a check of the order.
+- `SparseSlice::to_vec`, which copies the entries that are not zero into a `SparseVec`. It requires the feature `alloc`.
 
 ### Changed
 

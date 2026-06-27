@@ -154,8 +154,8 @@ impl<'a, Idx, T> SparseSlice<'a, Idx, T> {
     /// `values[i]`. The indices must be strictly increasing.
     ///
     /// This function does not check the order of the indices. An incorrect
-    /// order is a logic error: operations on the vector can then give incorrect
-    /// results, but they do not cause undefined behavior.
+    /// order is a logic error: an operation on the vector can then give an
+    /// incorrect result or panic, but it does not cause undefined behavior.
     ///
     /// This function does not copy data. It is a `const fn`, so a `static`
     /// item can contain the vector.
@@ -182,6 +182,39 @@ impl<'a, Idx, T> SparseSlice<'a, Idx, T> {
             storage: SparseSliceStorage::from_canonical_slices(indices, values),
             _phantom: PhantomData,
         }
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<Idx, T> SparseSlice<'_, Idx, T>
+where
+    Idx: Index,
+    T: Copy + num_traits::Zero,
+{
+    /// Copies the entries of `self` that are not zero into a new [`SparseVec`].
+    ///
+    /// This method requires the feature `alloc`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vectors::sparse::{SparseSlice, SparseVec, SparseVector};
+    ///
+    /// let slice = SparseSlice::from_canonical_slices(&[1_u32, 4, 6], &[0.5, 0.0, -2.0]);
+    /// let vector: SparseVec<u32, f64> = slice.to_vec();
+    /// assert_eq!(vector.indices(), [1, 6]);
+    /// assert_eq!(vector.values(), [0.5, -2.0]);
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// In a build with debug assertions, this method panics if the indices of
+    /// the values that are not zero are not strictly increasing. In other
+    /// builds, the new vector keeps the incorrect order.
+    pub fn to_vec(self) -> SparseVec<Idx, T> {
+        let entries = self.storage.iter().filter(|(_, value)| !value.is_zero());
+
+        SparseVec::from(SparseVecStorage::from_canonical_pairs(entries))
     }
 }
 
@@ -389,6 +422,25 @@ mod tests {
 
         assert!(std::ptr::eq(slice.indices(), &indices[..]));
         assert!(std::ptr::eq(slice.values(), &values[..]));
+    }
+
+    #[test]
+    fn to_vec_copies_the_entries_that_are_not_zero() {
+        let slice = SparseSlice::<u8, f64>::from_canonical_slices(
+            &[0, 1, 4, 6, 9],
+            &[0.0, 0.5, -0.0, -2.0, 0.0],
+        );
+        let vector: SparseVec<u8, f64> = slice.to_vec();
+
+        assert_eq!(vector.indices(), [1, 6]);
+        assert_eq!(vector.values(), [0.5, -2.0]);
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "requires strictly increasing indices")]
+    fn to_vec_panics_in_a_debug_build_on_an_incorrect_order() {
+        let _ = SparseSlice::<u8, f64>::from_canonical_slices(&[4, 1], &[0.5, 2.0]).to_vec();
     }
 
     #[test]
