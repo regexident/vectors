@@ -13,9 +13,9 @@ Sparse & dense vectors for use in high dimensional vector spaces.
 - `dot` accepts two dense vectors, two sparse vectors, or one of each in either order.
 - `squared_distance` and `distance` accept two dense vectors, two sparse vectors, or a dense vector and then a sparse vector.
 
-The two vectors can use different storages, for example a `Vec` and a slice, or two different capacities `N`. Two sparse vectors are an exception, because they must have the same type.
+The two vectors can use different storages, for example a `Vec` and a slice, or two different capacities `N`. Their element types must be the same, and two sparse vectors must also have the same index type.
 
-The two vectors must have the same element type. Two dense vectors must also have the same length. If the lengths differ, these methods panic.
+Two dense vectors must have the same length. If the lengths differ, these methods panic.
 
 ```rust
 use vectors::dense::DenseVec;
@@ -116,15 +116,13 @@ assert_eq!(v.iter().collect::<Vec<_>>(), [(0, 1.0), (2, 3.0)]);
 `SparseSlice` borrows a slice of indices and a slice of values. It gives read access only, and it does not need the feature `alloc`. The arithmetic operators do not accept it.
 
 - `SparseSlice::try_from_slices` checks the input. It returns an error if the slices have different lengths, or if the indices are not strictly increasing.
-- `SparseSlice::from_canonical_slices` trusts the caller to give strictly increasing indices, and it panics if the lengths are different. It is a `const fn`, so a `static` item can contain the vector. An incorrect order gives incorrect results.
-
-- `as_slice` borrows any sparse vector as a `SparseSlice`, without a check of the order. Vectors with different storages then have the same type if their index and element types are the same.
-
+- `SparseSlice::from_canonical_slices` trusts the caller to give strictly increasing indices, and it panics if the lengths are different. It is a `const fn`, so a `static` item can contain the vector. An incorrect order can cause incorrect results or a panic.
+- `as_slice` borrows any sparse vector as a `SparseSlice`, without a copy and without a check of the order.
 - `to_vec` copies a `SparseSlice` into a `SparseVec` without the zero values. It requires the feature `alloc`. In a debug build, it panics if the indices of the other values are not strictly increasing.
 
 A `SparseSlice` can contain stored zeros, and `len` includes them.
 
-`dot` accepts a `SparseSlice` with another `SparseSlice`, or with a dense vector in either order. `squared_distance` and `distance` accept two `SparseSlice` vectors, or a dense vector and then a `SparseSlice`.
+`dot` accepts a `SparseSlice` with another sparse vector, or with a dense vector in either order. `squared_distance` and `distance` accept a `SparseSlice` with another sparse vector, or a dense vector and then a `SparseSlice`.
 
 ```rust
 use vectors::dense::DenseSlice;
