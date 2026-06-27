@@ -200,6 +200,27 @@ where
     pub fn is_empty(&self) -> bool {
         self.storage.is_empty()
     }
+
+    /// Borrows the entries of `self` as a [`SparseSlice`].
+    ///
+    /// This method does not copy data, and it does not check the order of the
+    /// indices again.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vectors::sparse::{SparseArrayVec, SparseSlice};
+    /// use vectors::{Dot, TryFromIterator};
+    ///
+    /// static WEIGHTS: SparseSlice<'static, u16, f32> =
+    ///     SparseSlice::from_canonical_slices(&[1, 4], &[2.0, 3.0]);
+    ///
+    /// let query: SparseArrayVec<u16, f32, 2> = SparseArrayVec::try_from_iter([(4, 0.5)]).unwrap();
+    /// assert!((query.as_slice().dot(&WEIGHTS) - 1.5).abs() < 1e-6);
+    /// ```
+    pub fn as_slice(&self) -> SparseSlice<'_, Idx, T> {
+        SparseSlice::from_canonical_slices(self.storage.indices(), self.storage.values())
+    }
 }
 
 // MARK: TryFromIterator
@@ -338,6 +359,36 @@ mod tests {
     #[should_panic(expected = "parallel slice length mismatch")]
     fn from_canonical_slices_panics_on_more_values_than_indices() {
         let _ = SparseSlice::<u8, f64>::from_canonical_slices(&[1], &[0.5, 2.0]);
+    }
+
+    #[test]
+    fn as_slice_borrows_the_entries_of_a_vec() {
+        let vector: SparseVec<u8, f64> = SparseVec::try_from_iter([(1, 0.5), (4, -2.0)]).unwrap();
+        let slice = vector.as_slice();
+
+        assert!(std::ptr::eq(slice.indices(), vector.indices()));
+        assert!(std::ptr::eq(slice.values(), vector.values()));
+    }
+
+    #[test]
+    fn as_slice_borrows_the_entries_of_an_array_vec() {
+        let vector: SparseArrayVec<u8, f64, 4> =
+            SparseArrayVec::try_from_iter([(1, 0.5), (4, -2.0)]).unwrap();
+        let slice = vector.as_slice();
+
+        assert!(std::ptr::eq(slice.indices(), vector.indices()));
+        assert!(std::ptr::eq(slice.values(), vector.values()));
+    }
+
+    #[test]
+    fn as_slice_of_a_slice_does_not_check_the_order() {
+        let indices: [u8; 2] = [4, 1];
+        let values = [0.5, 0.0];
+        let vector = SparseSlice::from_canonical_slices(&indices, &values);
+        let slice = vector.as_slice();
+
+        assert!(std::ptr::eq(slice.indices(), &indices[..]));
+        assert!(std::ptr::eq(slice.values(), &values[..]));
     }
 
     #[test]

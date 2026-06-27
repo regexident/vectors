@@ -118,6 +118,8 @@ assert_eq!(v.iter().collect::<Vec<_>>(), [(0, 1.0), (2, 3.0)]);
 - `SparseSlice::try_from_slices` checks the input. It returns an error if the slices have different lengths, or if the indices are not strictly increasing.
 - `SparseSlice::from_canonical_slices` trusts the caller to give strictly increasing indices, and it panics if the lengths are different. It is a `const fn`, so a `static` item can contain the vector. An incorrect order gives incorrect results.
 
+- `as_slice` borrows any sparse vector as a `SparseSlice`, without a check of the order. Vectors with different storages then have the same type if their index and element types are the same.
+
 A `SparseSlice` can contain stored zeros, and `len` includes them.
 
 `dot` accepts a `SparseSlice` with another `SparseSlice`, or with a dense vector in either order. `squared_distance` and `distance` accept two `SparseSlice` vectors, or a dense vector and then a `SparseSlice`.
