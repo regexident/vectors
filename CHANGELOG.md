@@ -39,6 +39,7 @@ Please make sure to add your changes to the appropriate categories:
 - Breaking: if the first entry that does not fit in a `SparseArrayVec` is also out of order or a duplicate, `try_from_iter` now returns `UnsortedIndices` or `DuplicateIndices` instead of `StorageExceeded`. To correct your code, handle these two errors for such input.
 - Breaking: the compiler no longer infers the storage of the right operand of `dot`, `squared_distance`, and `distance` from the left operand. If the compiler reports that type annotations are necessary, give the type of the right operand, such as `DenseVec<f64>`.
 - Breaking: `Index` requires the new trait `ToUsize`. To correct your code, implement `ToUsize` for each custom index type.
+- Breaking: `squared_distance` and `distance` of a dense vector and a sparse vector require `Idx: Index` instead of `Idx: Into<usize>`. To correct generic code, add the bound `Idx: Index`. To correct your code for a custom index type, implement `Index` for it.
 
 ### Deprecated
 
@@ -52,6 +53,7 @@ Please make sure to add your changes to the appropriate categories:
 
 - The examples in `README.md` called constructors that do not exist. Its table of features omitted `alloc`, and its section about index types said that any `Ord + Copy` type works, but an index type must implement `Index`.
 - `dot` of a dense vector and a sparse vector panicked in a debug build if the dense vector had more components than the maximum value of the index type, for example 256 components with a `u8` index.
+- `squared_distance` and `distance` of a dense vector and a sparse vector did not compile with `u32` or `u64` indices.
 
 ### Performance
 

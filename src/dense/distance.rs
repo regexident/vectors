@@ -1,9 +1,8 @@
-use std::ops::{Mul, Sub};
+use num_traits::Signed;
 
-use num_traits::{Signed, Zero};
-
-use crate::Distance;
+use crate::common::squared_distance_mixed;
 use crate::sparse::{GenericSparseVec, SparseStorage};
+use crate::{Distance, Index};
 
 use super::{DenseStorage, GenericDenseVec};
 
@@ -37,44 +36,35 @@ where
 
 impl<Idx, T, S, S2> Distance<GenericSparseVec<Idx, T, S2>> for GenericDenseVec<T, S>
 where
-    Idx: Ord + Copy + Into<usize>,
-    T: Copy + Signed + Zero + Sub<T, Output = T> + Mul<T, Output = T>,
+    Idx: Index,
+    T: Copy + Signed,
     S: DenseStorage<T>,
     S2: SparseStorage<Idx, T>,
 {
     type Output = T;
 
+    /// Calculates the squared Euclidean distance between `self` and `rhs`.
+    ///
+    /// The dense vector `self` is zero beyond its length. Thus an entry of
+    /// `rhs` with an index at or beyond the length of `self` adds the square of
+    /// its value.
+    ///
+    /// The time depends on the length of `self` and on the number of stored
+    /// entries of `rhs`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the storage of `rhs` gives different numbers of indices and
+    /// values.
     fn squared_distance(
         &self,
         rhs: &GenericSparseVec<Idx, T, S2>,
     ) -> <Self as Distance<GenericSparseVec<Idx, T, S2>>>::Output {
-        let dense_slice = self.storage.values();
-        let (indices, values) = (rhs.storage.indices(), rhs.storage.values());
-
-        let mut sum = T::zero();
-        let mut dense_idx: usize = 0;
-        let mut sparse_pos: usize = 0;
-
-        while dense_idx < dense_slice.len() || sparse_pos < indices.len() {
-            if sparse_pos >= indices.len()
-                || (dense_idx < dense_slice.len() && dense_idx < indices[sparse_pos].into())
-            {
-                let l_val = dense_slice[dense_idx];
-                sum = sum + (l_val * l_val);
-                dense_idx += 1;
-            } else if dense_idx >= dense_slice.len() || dense_idx > indices[sparse_pos].into() {
-                let r_val = values[sparse_pos];
-                sum = sum + (r_val * r_val);
-                sparse_pos += 1;
-            } else {
-                let delta = dense_slice[dense_idx] - values[sparse_pos];
-                sum = sum + (delta * delta);
-                dense_idx += 1;
-                sparse_pos += 1;
-            }
-        }
-
-        sum
+        squared_distance_mixed(
+            self.storage.values(),
+            rhs.storage.indices(),
+            rhs.storage.values(),
+        )
     }
 }
 

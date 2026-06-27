@@ -1,4 +1,4 @@
-use std::ops::{Add, Mul};
+use std::ops::{Add, Mul, Sub};
 
 use num_traits::Zero;
 
@@ -26,4 +26,62 @@ where
                 None => sum,
             }
         })
+}
+
+/// Compute the squared Euclidean distance between a dense slice and a sparse
+/// vector's index/value slices.
+///
+/// The dense slice is zero beyond its length. Thus an entry with an index at or
+/// beyond that length adds the square of its value.
+///
+/// The function visits each component of the dense slice and each sparse entry
+/// one time. The result is correct only if the indices are strictly increasing.
+///
+/// # Panics
+///
+/// Panics if `sparse_i` and `sparse_v` have different lengths.
+#[must_use]
+pub(crate) fn squared_distance_mixed<T, Idx>(dense: &[T], sparse_i: &[Idx], sparse_v: &[T]) -> T
+where
+    T: Copy + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Zero,
+    Idx: Index,
+{
+    assert_eq!(
+        sparse_i.len(),
+        sparse_v.len(),
+        "parallel slice length mismatch"
+    );
+
+    let mut entries = sparse_i.iter().zip(sparse_v).peekable();
+
+    let dense_sum = dense
+        .iter()
+        .enumerate()
+        .fold(T::zero(), |sum, (position, component)| {
+            // The comparison is in `usize`, so the function does not count
+            // positions in `Idx`. An index without a `usize` value is equal to
+            // no position.
+            let delta = match entries.next_if(|(index, _)| index.to_usize() == Some(position)) {
+                Some((_, value)) => *component - *value,
+                None => *component,
+            };
+
+            sum + delta * delta
+        });
+
+    // The entries that are left are beyond the dense slice, or they are not in
+    // order. Each of them adds the square of its value.
+    entries.fold(dense_sum, |sum, (_, value)| sum + *value * *value)
+}
+
+#[cfg(all(test, feature = "std"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[should_panic(expected = "parallel slice length mismatch")]
+    fn squared_distance_mixed_panics_on_different_slice_lengths() {
+        // A custom storage can give slices that do not agree in length.
+        let _ = squared_distance_mixed(&[1.0], &[0_u8, 1], &[2.0]);
+    }
 }

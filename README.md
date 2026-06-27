@@ -160,8 +160,6 @@ The index type of a sparse vector must implement the trait `vectors::Index`. The
 
 You can implement `Index` for your own type. The type must also implement `Copy`, `Ord`, `AddAssign`, `vectors::FromUsize`, `vectors::ToUsize`, and the traits `Zero` and `One` of the crate [`num-traits`](https://crates.io/crates/num-traits). These two traits also require `Add` and `Mul`.
 
-The distance from a dense vector to a sparse vector also requires that the index type implements `Into<usize>`. Of the types above, only `u8`, `u16`, and `usize` do this.
-
 ```rust
 use vectors::sparse::{SparseVec, SparseVector};
 use vectors::TryFromIterator;
