@@ -10,6 +10,15 @@
 //! | `DenseVec<T>` | `Vec<T>` | Heap-allocated |
 //! | `DenseArrayVec<T, const N>` | `ArrayVec<T, N>` | Stack-allocated, fixed capacity |
 //! | `DenseSlice<'a, T>` | `&'a [T]` | Borrowed, read access only |
+//!
+//! ## Serialized form
+//!
+//! With the feature `serde`, each dense vector implements
+//! `serde::Serialize` as a sequence of its values, in the order of the
+//! components. The form does not depend on the storage, so a `DenseSlice`
+//! gives the same serialized form as any other storage with the same values.
+//!
+//! A change to this form is a breaking change.
 
 use core::fmt;
 use std::marker::PhantomData;
@@ -25,6 +34,8 @@ mod distance;
 mod dot;
 mod iter;
 mod ops;
+#[cfg(feature = "serde")]
+mod serde;
 mod storage;
 
 pub use self::iter::*;
