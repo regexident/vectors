@@ -3,6 +3,7 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use std::collections::HashSet;
 
+use vectors::AddScaledAssign;
 use vectors::Distance;
 use vectors::Dot;
 use vectors::TryFromIterator;
@@ -174,16 +175,23 @@ fn bench_mixed(c: &mut Criterion) {
     add_mixed_benches(&mut c.benchmark_group("mixed/skewed_low_overlap"), &a, &b);
 }
 
+/// A dense vector with `length` components, and a sparse vector with 10 stored
+/// values. The indices are spread over the full length of the dense vector.
+fn dense_and_ten_entries(length: u32) -> (DenseVec<f64>, SparseVec<u32, f64>) {
+    let dense = DenseVec::try_from_iter((0..length).map(|_| 0.5)).unwrap();
+    let sparse =
+        SparseVec::try_from_iter((0..10).map(|entry| (entry * (length / 10), 0.5))).unwrap();
+
+    (dense, sparse)
+}
+
 /// `dot` with 10 stored values. The time must not increase with the number of
 /// dense components, apart from the effect of the memory caches.
-fn bench_dot_by_dense_length(c: &mut Criterion) {
-    let mut group = c.benchmark_group("mixed/dot_by_dense_length");
+fn bench_dot_by_dense_length(criterion: &mut Criterion) {
+    let mut group = criterion.benchmark_group("mixed/dot_by_dense_length");
 
     for length in [1_000_u32, 100_000, 1_000_000] {
-        let dense: DenseVec<f64> = DenseVec::try_from_iter((0..length).map(|_| 0.5)).unwrap();
-        // The indices are spread over the full length of the dense vector.
-        let sparse: SparseVec<u32, f64> =
-            SparseVec::try_from_iter((0..10).map(|entry| (entry * (length / 10), 0.5))).unwrap();
+        let (dense, sparse) = dense_and_ten_entries(length);
 
         group.bench_function(BenchmarkId::from_parameter(length), |bencher| {
             bencher.iter(|| black_box(black_box(&dense).dot(black_box(&sparse))))
@@ -191,5 +199,28 @@ fn bench_dot_by_dense_length(c: &mut Criterion) {
     }
 }
 
-criterion_group!(benches, bench_mixed, bench_dot_by_dense_length);
+/// `add_scaled_assign` with 10 stored values. The time must not increase with
+/// the number of dense components, apart from the effect of the memory caches.
+fn bench_add_scaled_by_dense_length(criterion: &mut Criterion) {
+    let mut group = criterion.benchmark_group("mixed/add_scaled_by_dense_length");
+
+    for length in [1_000_u32, 100_000, 1_000_000] {
+        // All iterations change the same dense vector. A copy for each iteration
+        // would add a time that depends on the length.
+        let (mut dense, sparse) = dense_and_ten_entries(length);
+
+        group.bench_function(BenchmarkId::from_parameter(length), |bencher| {
+            bencher.iter(|| {
+                black_box(&mut dense).add_scaled_assign(black_box(1e-9), black_box(&sparse))
+            })
+        });
+    }
+}
+
+criterion_group!(
+    benches,
+    bench_mixed,
+    bench_dot_by_dense_length,
+    bench_add_scaled_by_dense_length
+);
 criterion_main!(benches);
