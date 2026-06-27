@@ -120,6 +120,13 @@ where
     pub fn is_empty(&self) -> bool {
         self.storage.is_empty()
     }
+
+    /// Borrows the components of `self` as a [`DenseSlice`].
+    ///
+    /// This method does not copy data.
+    pub fn as_slice(&self) -> DenseSlice<'_, T> {
+        DenseSlice::from_slice(self.storage.values())
+    }
 }
 
 // MARK: TryFromIterator
@@ -254,5 +261,23 @@ mod tests {
 
         assert_eq!(slice.iter::<u8>().collect::<Vec<_>>(), expected);
         assert_eq!(slice.into_iter::<u8>().collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
+    fn as_slice_borrows_components_of_vec() {
+        let vector: DenseVec<f64> = DenseVec::try_from_iter([0.5, 0.0, -2.0]).unwrap();
+        let slice = vector.as_slice();
+
+        assert!(std::ptr::eq(slice.values(), vector.values()));
+        assert_eq!(slice.values(), [0.5, 0.0, -2.0]);
+    }
+
+    #[test]
+    fn as_slice_borrows_components_of_array_vec() {
+        let vector: DenseArrayVec<f64, 4> = DenseArrayVec::try_from_iter([0.5, 0.0, -2.0]).unwrap();
+        let slice = vector.as_slice();
+
+        assert!(std::ptr::eq(slice.values(), vector.values()));
+        assert_eq!(slice.values(), [0.5, 0.0, -2.0]);
     }
 }
