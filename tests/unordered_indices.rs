@@ -1,7 +1,8 @@
-//! `dot_gallop` and `inner_join` give correct results only if the indices are
-//! in increasing order. These properties give them indices in any order, with
-//! duplicates, and make sure that they stay memory-safe and pair only equal
-//! indices. Miri detects an access outside of a slice in their `unsafe` code.
+//! `dot_gallop`, `inner_join`, and the products and distances of a
+//! `SparseSlice` give correct results only if the indices are in increasing
+//! order. These properties give them indices in any order, with duplicates, and
+//! make sure that they stay memory-safe. Miri detects an access outside of a
+//! slice in the `unsafe` code.
 //!
 //! One input is short and the other input is long, so that the functions
 //! search over long distances. The short input can have indices that are
@@ -12,7 +13,9 @@
 use proptest::collection::vec;
 use test_strategy::proptest;
 
-use vectors::sparse::{dot_gallop, inner_join};
+use vectors::dense::DenseSlice;
+use vectors::sparse::{SparseSlice, SparseVector, dot_gallop, inner_join};
+use vectors::{Distance, Dot};
 
 #[proptest]
 fn dot_gallop_with_unordered_indices_pairs_only_equal_indices(
@@ -54,6 +57,39 @@ fn inner_join_with_unordered_indices_yields_only_common_indices(
 
         for (index, paired) in joined {
             assert_eq!(paired, (index, index));
+        }
+    }
+}
+
+#[proptest]
+fn sparse_slice_with_unordered_indices_reads_only_its_entries(
+    #[strategy(vec(0_u8..40, 0..8))] short: Vec<u8>,
+    #[strategy(vec(0_u8..32, 0..64))] long: Vec<u8>,
+) {
+    // Some indices of the short input are beyond the dense length.
+    let dense = DenseSlice::from_slice(&[1.0_f64; 32]);
+
+    for (left, right) in [(&short, &long), (&long, &short)] {
+        let (left_values, right_values) = (vec![1.0; left.len()], vec![1.0; right.len()]);
+        let slice = SparseSlice::from_canonical_slices(left, &left_values);
+        let other = SparseSlice::from_canonical_slices(right, &right_values);
+
+        let entries: Vec<(u8, f64)> = left.iter().map(|&index| (index, 1.0)).collect();
+        assert_eq!(slice.iter().collect::<Vec<_>>(), entries);
+        assert_eq!(slice.into_iter().collect::<Vec<_>>(), entries);
+
+        // Each value is 1. Thus a product counts pairs, and a distance counts
+        // the entries and components without a pair.
+        assert!(slice.dot(&other) <= left.len().min(right.len()) as f64);
+        assert!(slice.dot(&dense) <= left.len() as f64);
+        assert!(dense.dot(&slice) <= left.len() as f64);
+
+        for (distance, first, second) in [
+            (slice.squared_distance(&other), left.len(), right.len()),
+            (dense.squared_distance(&slice), dense.len(), left.len()),
+        ] {
+            assert!(distance >= first.abs_diff(second) as f64);
+            assert!(distance <= (first + second) as f64);
         }
     }
 }
