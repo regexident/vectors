@@ -36,7 +36,7 @@ Please make sure to add your changes to the appropriate categories:
 
 ### Fixed
 
-- n/a
+- The examples in `README.md` called constructors that do not exist. Its table of features omitted `alloc`, and its section about index types said that any `Ord + Copy` type works, but an index type must implement `Index`.
 
 ### Performance
 

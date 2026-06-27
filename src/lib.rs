@@ -35,6 +35,13 @@ mod iter;
 
 pub use self::iter::*;
 
+// Compiles the examples in "README.md" as doctests. The examples need the
+// `Vec`-backed types and `Distance::distance`, so the doctests exist only in
+// the feature sets that provide both.
+#[cfg(all(doctest, feature = "alloc", any(feature = "std", feature = "libm")))]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
+
 /// The crate's prelude
 pub mod prelude {
     pub use super::{Distance, Dot, Vector};
