@@ -81,6 +81,16 @@ pub struct DenseVecStorage<T> {
 }
 
 #[cfg(feature = "alloc")]
+impl<T> DenseVecStorage<T>
+where
+    T: Clone,
+{
+    pub(super) fn resize(&mut self, new_len: usize, value: T) {
+        self.values.resize(new_len, value);
+    }
+}
+
+#[cfg(feature = "alloc")]
 impl<T> From<Vec<T>> for DenseVecStorage<T> {
     fn from(values: Vec<T>) -> Self {
         Self { values }

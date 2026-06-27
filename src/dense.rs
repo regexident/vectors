@@ -118,6 +118,44 @@ where
     }
 }
 
+#[cfg(feature = "alloc")]
+impl<T> DenseVec<T>
+where
+    T: Clone,
+{
+    /// Changes the number of components in `self` to `new_len`.
+    ///
+    /// If `new_len` is larger than the current length, each new component is a
+    /// clone of `value`. If `new_len` is smaller, this method removes the last
+    /// components. The components that stay keep their values. These are the
+    /// semantics of [`Vec::resize`](alloc::vec::Vec::resize).
+    ///
+    /// This method requires the feature `alloc`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vectors::TryFromIterator;
+    /// use vectors::dense::{DenseVec, DenseVector};
+    ///
+    /// let mut weights: DenseVec<f64> = DenseVec::try_from_iter([0.5, -1.0]).unwrap();
+    ///
+    /// // A new feature index 3 occurs, so the vector needs 4 components.
+    /// weights.resize(4, 0.0);
+    /// assert_eq!(weights.values(), [0.5, -1.0, 0.0, 0.0]);
+    ///
+    /// weights.resize(1, 0.0);
+    /// assert_eq!(weights.values(), [0.5]);
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if the new capacity is larger than `isize::MAX` bytes.
+    pub fn resize(&mut self, new_len: usize, value: T) {
+        self.storage.resize(new_len, value);
+    }
+}
+
 impl<T, S> GenericDenseVec<T, S>
 where
     S: DenseStorage<T>,
@@ -300,6 +338,24 @@ mod tests {
         let vector: DenseVec<f64> = DenseSlice::from_slice(&values).to_vec();
 
         assert_eq!(vector.values(), [0.5, 0.0, -2.0]);
+    }
+
+    #[test]
+    fn resize_to_larger_length_fills_new_components_with_value() {
+        let mut vector: DenseVec<f64> = DenseVec::try_from_iter([0.5, 0.0, -2.0]).unwrap();
+
+        vector.resize(5, 7.5);
+
+        assert_eq!(vector.values(), [0.5, 0.0, -2.0, 7.5, 7.5]);
+    }
+
+    #[test]
+    fn resize_to_smaller_length_removes_last_components() {
+        let mut vector: DenseVec<f64> = DenseVec::try_from_iter([0.5, 0.0, -2.0]).unwrap();
+
+        vector.resize(2, 7.5);
+
+        assert_eq!(vector.values(), [0.5, 0.0]);
     }
 
     #[test]
