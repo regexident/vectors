@@ -19,12 +19,15 @@ version = "0.4.0"
 [dependencies]
 arrayvec = { version = "^0.7", default-features = false }
 num-traits = { version = "0.2", default-features = false }
+serde = { version = "1.0.100", optional = true, default-features = false, features = ["derive"] }
 
 [dev-dependencies]
 approx = "0.5"
 criterion = { version = "0.5", features = ["html_reports"] }
+postcard = { version = "1", features = ["alloc"] }
 proptest = "1"
 rand = "0.8"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 test-strategy = "0.4"
 
 [[bench]]
@@ -41,6 +44,7 @@ harness = false
 
 [features]
 default = ["std"]
-std = ["alloc", "arrayvec/std", "num-traits/std"]
-alloc = []
+std = ["alloc", "arrayvec/std", "num-traits/std", "serde?/std"]
+alloc = ["serde?/alloc"]
 libm = ["num-traits/libm"]
+serde = ["dep:serde", "arrayvec/serde"]
