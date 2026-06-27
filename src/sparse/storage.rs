@@ -189,8 +189,9 @@ where
 
 /// Constructs a [`SparseVecStorage`] from a sorted, unique iterator.
 ///
-/// Validates that entries are sorted and non-duplicate.
-/// Zero-valued entries are silently dropped.
+/// The indices of all entries must be strictly increasing. This includes
+/// entries with a zero value. The storage does not keep entries with a zero
+/// value.
 #[cfg(feature = "alloc")]
 impl<Idx, T> TryFromIterator<(Idx, T)> for SparseVecStorage<Idx, T>
 where
@@ -211,10 +212,6 @@ where
         let mut prev_index: Option<Idx> = None;
 
         for (index, value) in iter {
-            if value.is_zero() {
-                continue;
-            }
-
             if let Some(prev) = prev_index {
                 if index <= prev {
                     return if index == prev {
@@ -224,9 +221,12 @@ where
                     };
                 }
             }
-            indices.push(index);
-            values.push(value);
             prev_index = Some(index);
+
+            if !value.is_zero() {
+                indices.push(index);
+                values.push(value);
+            }
         }
 
         Ok(Self { indices, values })
@@ -393,8 +393,12 @@ where
 
 /// Constructs a [`SparseArrayVecStorage`] from a sorted, unique iterator.
 ///
-/// Validates that entries are sorted and non-duplicate (and fit within capacity `N`).
-/// Zero-valued entries are silently dropped.
+/// The indices of all entries must be strictly increasing. This includes
+/// entries with a zero value. The storage does not keep entries with a zero
+/// value, and they do not use capacity. The other entries must fit in the
+/// capacity `N`. If the input has more than one error, the first one in input
+/// order selects the returned variant. If one entry is out of order and also
+/// does not fit, the result is the error for the order.
 impl<Idx, T, const N: usize> TryFromIterator<(Idx, T)> for SparseArrayVecStorage<Idx, T, N>
 where
     Idx: Ord + Copy,
@@ -406,36 +410,37 @@ where
     where
         I: IntoIterator<Item = (Idx, T)>,
     {
-        let mut iter = iter.into_iter().filter(|(_, v)| !v.is_zero());
+        let mut iter = iter.into_iter();
 
         let mut indices = ArrayVec::<Idx, N>::new();
         let mut values = ArrayVec::<T, N>::new();
         let mut prev_index: Option<Idx> = None;
 
-        for _ in 0..N {
-            match iter.next() {
-                Some((index, value)) => {
-                    if let Some(prev) = prev_index {
-                        if index <= prev {
-                            return if index == prev {
-                                Err(SparseArrayVecStorageError::DuplicateIndices { index })
-                            } else {
-                                Err(SparseArrayVecStorageError::UnsortedIndices { index })
-                            };
-                        }
-                    }
-                    indices.push(index);
-                    values.push(value);
-                    prev_index = Some(index);
+        while let Some((index, value)) = iter.next() {
+            if let Some(prev) = prev_index {
+                if index <= prev {
+                    return if index == prev {
+                        Err(SparseArrayVecStorageError::DuplicateIndices { index })
+                    } else {
+                        Err(SparseArrayVecStorageError::UnsortedIndices { index })
+                    };
                 }
-                None => break,
             }
-        }
+            prev_index = Some(index);
 
-        let excess = iter.count();
+            if value.is_zero() {
+                continue;
+            }
 
-        if excess > 0 {
-            return Err(SparseArrayVecStorageError::StorageExceeded { excess });
+            if indices.is_full() {
+                // This entry and all later non-zero entries do not fit.
+                let excess = 1 + iter.filter(|(_, value)| !value.is_zero()).count();
+
+                return Err(SparseArrayVecStorageError::StorageExceeded { excess });
+            }
+
+            indices.push(index);
+            values.push(value);
         }
 
         Ok(Self { indices, values })
@@ -553,6 +558,137 @@ mod tests {
         assert_eq!(
             err,
             SparseArrayVecStorageError::DuplicateIndices { index: 1 }
+        );
+    }
+
+    #[test]
+    fn vec_unsorted_indices_with_zero_value() {
+        for input in [[(5, 1.0), (3, 0.0)], [(5, 0.0), (3, 1.0)]] {
+            let err = SparseVecStorage::<u32, f64>::try_from_iter(input).unwrap_err();
+
+            assert_eq!(err, SparseVecStorageError::UnsortedIndices { index: 3 });
+        }
+    }
+
+    #[test]
+    fn array_vec_unsorted_indices_with_zero_value() {
+        for input in [[(5, 1.0), (3, 0.0)], [(5, 0.0), (3, 1.0)]] {
+            let err = SparseArrayVecStorage::<u32, f64, 3>::try_from_iter(input).unwrap_err();
+
+            assert_eq!(
+                err,
+                SparseArrayVecStorageError::UnsortedIndices { index: 3 }
+            );
+        }
+    }
+
+    #[test]
+    fn vec_duplicate_indices_with_zero_value() {
+        for input in [
+            [(3, 0.0), (3, 1.0)],
+            [(3, 1.0), (3, 0.0)],
+            [(3, 0.0), (3, 0.0)],
+        ] {
+            let err = SparseVecStorage::<u32, f64>::try_from_iter(input).unwrap_err();
+
+            assert_eq!(err, SparseVecStorageError::DuplicateIndices { index: 3 });
+        }
+    }
+
+    #[test]
+    fn array_vec_duplicate_indices_with_zero_value() {
+        for input in [
+            [(3, 0.0), (3, 1.0)],
+            [(3, 1.0), (3, 0.0)],
+            [(3, 0.0), (3, 0.0)],
+        ] {
+            let err = SparseArrayVecStorage::<u32, f64, 3>::try_from_iter(input).unwrap_err();
+
+            assert_eq!(
+                err,
+                SparseArrayVecStorageError::DuplicateIndices { index: 3 }
+            );
+        }
+    }
+
+    const SORTED_WITH_ZEROS: [(u32, f64); 6] =
+        [(0, 0.0), (1, 0.5), (2, 0.0), (3, -0.0), (4, -2.0), (5, 0.0)];
+
+    #[test]
+    fn vec_removes_zero_values() {
+        let storage = SparseVecStorage::<u32, f64>::try_from_iter(SORTED_WITH_ZEROS).unwrap();
+
+        assert_eq!(storage.indices(), [1, 4]);
+        assert_eq!(storage.values(), [0.5, -2.0]);
+    }
+
+    #[test]
+    fn array_vec_removes_zero_values() {
+        let storage =
+            SparseArrayVecStorage::<u32, f64, 6>::try_from_iter(SORTED_WITH_ZEROS).unwrap();
+
+        assert_eq!(storage.indices(), [1, 4]);
+        assert_eq!(storage.values(), [0.5, -2.0]);
+    }
+
+    #[test]
+    fn array_vec_zero_values_use_no_capacity() {
+        let storage =
+            SparseArrayVecStorage::<u32, f64, 2>::try_from_iter(SORTED_WITH_ZEROS).unwrap();
+
+        assert_eq!(storage.indices(), [1, 4]);
+        assert_eq!(storage.values(), [0.5, -2.0]);
+    }
+
+    #[test]
+    fn array_vec_excess_counts_only_non_zero_values() {
+        let err = SparseArrayVecStorage::<u32, f64, 1>::try_from_iter([
+            (0, 1.0),
+            (1, 0.0),
+            (2, 2.0),
+            (3, 0.0),
+            (4, 3.0),
+        ])
+        .unwrap_err();
+
+        assert_eq!(
+            err,
+            SparseArrayVecStorageError::StorageExceeded { excess: 2 }
+        );
+    }
+
+    #[test]
+    fn array_vec_exceeded_capacity_before_unsorted_zero_value() {
+        let err =
+            SparseArrayVecStorage::<u32, f64, 1>::try_from_iter([(1, 1.0), (5, 2.0), (3, 0.0)])
+                .unwrap_err();
+
+        assert_eq!(
+            err,
+            SparseArrayVecStorageError::StorageExceeded { excess: 1 }
+        );
+    }
+
+    #[test]
+    fn array_vec_unsorted_zero_value_before_exceeded_capacity() {
+        let err =
+            SparseArrayVecStorage::<u32, f64, 1>::try_from_iter([(5, 1.0), (3, 0.0), (7, 2.0)])
+                .unwrap_err();
+
+        assert_eq!(
+            err,
+            SparseArrayVecStorageError::UnsortedIndices { index: 3 }
+        );
+    }
+
+    #[test]
+    fn array_vec_unsorted_entry_that_does_not_fit() {
+        let err =
+            SparseArrayVecStorage::<u32, f64, 1>::try_from_iter([(5, 1.0), (3, 2.0)]).unwrap_err();
+
+        assert_eq!(
+            err,
+            SparseArrayVecStorageError::UnsortedIndices { index: 3 }
         );
     }
 
