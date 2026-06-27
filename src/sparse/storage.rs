@@ -555,4 +555,35 @@ mod tests {
             SparseArrayVecStorageError::DuplicateIndices { index: 1 }
         );
     }
+
+    fn change_one_index_and_one_value<S>(storage: &mut S)
+    where
+        S: SparseStorageMut<usize, f64>,
+    {
+        storage.indices_mut()[1] = 5;
+        storage.values_mut()[2] = 4.0;
+    }
+
+    #[test]
+    fn vec_mutable_slices_change_entries() {
+        let mut storage =
+            SparseVecStorage::<usize, f64>::try_from_iter([(1, 0.5), (3, 2.0), (7, -1.0)]).unwrap();
+
+        change_one_index_and_one_value(&mut storage);
+
+        assert_eq!(storage.indices(), [1, 5, 7]);
+        assert_eq!(storage.values(), [0.5, 2.0, 4.0]);
+    }
+
+    #[test]
+    fn array_vec_mutable_slices_change_entries() {
+        let mut storage =
+            SparseArrayVecStorage::<usize, f64, 4>::try_from_iter([(1, 0.5), (3, 2.0), (7, -1.0)])
+                .unwrap();
+
+        change_one_index_and_one_value(&mut storage);
+
+        assert_eq!(storage.indices(), [1, 5, 7]);
+        assert_eq!(storage.values(), [0.5, 2.0, 4.0]);
+    }
 }
