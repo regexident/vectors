@@ -52,8 +52,9 @@ pub mod prelude {
 /// This trait is implemented for standard unsigned integer types:
 /// `u8`, `u16`, `u32`, `u64`, and `usize`. Any type implementing
 /// `Index` must satisfy the constraints required for position
-/// arithmetic and comparison (addition, ordering, zero, and one).
-pub trait Index: Zero + One + Ord + AddAssign + Copy + FromUsize {}
+/// arithmetic and comparison (addition, ordering, zero, and one),
+/// and convert from and to `usize`.
+pub trait Index: Zero + One + Ord + AddAssign + Copy + FromUsize + ToUsize {}
 
 impl Index for u8 {}
 impl Index for u16 {}
@@ -92,6 +93,44 @@ impl FromUsize for u64 {
 impl FromUsize for usize {
     fn from_usize(value: usize) -> Self {
         value
+    }
+}
+
+/// Conversion from an index type to `usize`.
+///
+/// Implemented for `u8`, `u16`, `u32`, `u64`, and `usize`.
+pub trait ToUsize: Sized {
+    /// Converts `self` to `usize`.
+    ///
+    /// Returns `None` if `usize` cannot represent the value, for example a
+    /// large `u64` value on a 32-bit target. An operation with a dense vector
+    /// handles such an index as beyond the length of the vector.
+    fn to_usize(self) -> Option<usize>;
+}
+
+impl ToUsize for u8 {
+    fn to_usize(self) -> Option<usize> {
+        Some(usize::from(self))
+    }
+}
+impl ToUsize for u16 {
+    fn to_usize(self) -> Option<usize> {
+        Some(usize::from(self))
+    }
+}
+impl ToUsize for u32 {
+    fn to_usize(self) -> Option<usize> {
+        usize::try_from(self).ok()
+    }
+}
+impl ToUsize for u64 {
+    fn to_usize(self) -> Option<usize> {
+        usize::try_from(self).ok()
+    }
+}
+impl ToUsize for usize {
+    fn to_usize(self) -> Option<usize> {
+        Some(self)
     }
 }
 
