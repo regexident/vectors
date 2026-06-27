@@ -105,6 +105,19 @@ impl<'a, T> DenseSlice<'a, T> {
     }
 }
 
+#[cfg(feature = "alloc")]
+impl<T> DenseSlice<'_, T>
+where
+    T: Copy,
+{
+    /// Copies the components of `self` into a new [`DenseVec`].
+    ///
+    /// This method requires the feature `alloc`.
+    pub fn to_vec(self) -> DenseVec<T> {
+        DenseVec::from(DenseVecStorage::from(self.storage.values().to_vec()))
+    }
+}
+
 impl<T, S> GenericDenseVec<T, S>
 where
     S: DenseStorage<T>,
@@ -279,5 +292,21 @@ mod tests {
 
         assert!(std::ptr::eq(slice.values(), vector.values()));
         assert_eq!(slice.values(), [0.5, 0.0, -2.0]);
+    }
+
+    #[test]
+    fn to_vec_copies_components_in_order() {
+        let values = [0.5, 0.0, -2.0];
+        let vector: DenseVec<f64> = DenseSlice::from_slice(&values).to_vec();
+
+        assert_eq!(vector.values(), [0.5, 0.0, -2.0]);
+    }
+
+    #[test]
+    fn to_vec_of_empty_slice_is_empty() {
+        let values: [f64; 0] = [];
+        let vector: DenseVec<f64> = DenseSlice::from_slice(&values).to_vec();
+
+        assert!(vector.is_empty());
     }
 }
