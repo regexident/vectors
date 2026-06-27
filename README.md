@@ -78,7 +78,7 @@ assert_eq!(owned.values(), [3.0, 4.0]);
 
 A sparse vector holds its entries in strictly increasing order of the indices, and it holds no zero values. Each constructor handles its input differently:
 
-- `try_from_iter` expects sorted input with unique indices. It first removes the zero values. Then it returns an error if an index is out of order or occurs twice.
+- `try_from_iter` expects sorted input with unique indices. It returns an error if an index is out of order or occurs twice. This also applies to an entry with a zero value. It removes the zero values from correct input.
 - `from_iter_lossy` accepts input in any order. It sorts the entries and removes the zero values. If an index occurs more than once, it keeps one of the values, but does not specify which one.
 - `from_canonical_pairs` creates the storage of a sparse vector and trusts the caller. The caller must give strictly increasing indices and no zero values. Only debug builds check the order. No build checks for zero values. A storage with a fixed capacity `N` discards the entries after the first `N` without an error.
 
