@@ -20,7 +20,7 @@ Please make sure to add your changes to the appropriate categories:
 
 ### Added
 
-- n/a
+- `DenseSlice`, a dense vector that borrows a `&[T]` and gives read access only, with its storage `DenseSliceStorage`. The vector is `Copy` and does not need `std` or `alloc`. `DenseSlice::from_slice` is a `const fn`, so a `static` item can contain the vector.
 
 ### Changed
 

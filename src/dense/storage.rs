@@ -16,7 +16,7 @@ use super::{DenseArrayVecIntoIter, DenseSliceIter};
 /// This trait gives read access to the components. For mutable access, see
 /// [`DenseStorageMut`].
 ///
-/// Implemented by `Vec<T>` and `ArrayVec<T, N>`.
+/// Implemented by the storages for `Vec<T>`, `ArrayVec<T, N>`, and `&[T]`.
 pub trait DenseStorage<T>: Sized {
     /// The iterator type returned by [`iter`](DenseStorage::iter).
     type Iter<'a, Idx>: Iterator<Item = (Idx, T)>
@@ -311,6 +311,74 @@ where
     }
 }
 
+// MARK: Slice Storage
+
+/// Borrowed storage for a dense vector.
+///
+/// Wraps a shared slice where every element is a component. The storage
+/// gives read access only, and it does not allocate.
+#[derive(Default, Copy, Clone, Eq, PartialEq)]
+pub struct DenseSliceStorage<'a, T> {
+    values: &'a [T],
+}
+
+impl<'a, T> DenseSliceStorage<'a, T> {
+    pub(super) const fn new(values: &'a [T]) -> Self {
+        Self { values }
+    }
+}
+
+impl<'a, T> DenseStorage<T> for DenseSliceStorage<'a, T>
+where
+    T: Copy,
+{
+    type Iter<'b, Idx>
+        = DenseSliceIter<'b, Idx, T>
+    where
+        Idx: Index + 'b,
+        Self: 'b;
+    type IntoIter<Idx>
+        = DenseSliceIter<'a, Idx, T>
+    where
+        Idx: Index;
+
+    fn len(&self) -> usize {
+        self.values.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.values.is_empty()
+    }
+
+    fn values(&self) -> &[T] {
+        self.values
+    }
+
+    fn iter<'b, Idx>(&'b self) -> Self::Iter<'b, Idx>
+    where
+        Idx: Index + 'b,
+        Self: 'b,
+    {
+        DenseSliceIter::new(self.values.iter())
+    }
+
+    fn into_iter<Idx>(self) -> Self::IntoIter<Idx>
+    where
+        Idx: Index,
+    {
+        DenseSliceIter::new(self.values.iter())
+    }
+}
+
+impl<T> fmt::Debug for DenseSliceStorage<'_, T>
+where
+    T: fmt::Debug,
+{
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{:?}", self.values)
+    }
+}
+
 #[cfg(all(test, feature = "std"))]
 mod tests {
 
@@ -325,6 +393,12 @@ mod tests {
     #[test]
     fn array_vec_debug() {
         let storage = DenseArrayVecStorage::from(ArrayVec::from([0.0, 0.25, 0.5, 0.75, 1.0]));
+        assert_eq!(format!("{:?}", storage), "[0.0, 0.25, 0.5, 0.75, 1.0]");
+    }
+
+    #[test]
+    fn slice_debug() {
+        let storage = DenseSliceStorage::new(&[0.0, 0.25, 0.5, 0.75, 1.0]);
         assert_eq!(format!("{:?}", storage), "[0.0, 0.25, 0.5, 0.75, 1.0]");
     }
 }
