@@ -1,4 +1,4 @@
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{BenchmarkId, Criterion, black_box, criterion_group, criterion_main};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use std::collections::HashSet;
@@ -174,5 +174,22 @@ fn bench_mixed(c: &mut Criterion) {
     add_mixed_benches(&mut c.benchmark_group("mixed/skewed_low_overlap"), &a, &b);
 }
 
-criterion_group!(benches, bench_mixed);
+/// `dot` with 10 stored values. The time must not increase with the number of
+/// dense components, apart from the effect of the memory caches.
+fn bench_dot_by_dense_length(c: &mut Criterion) {
+    let mut group = c.benchmark_group("mixed/dot_by_dense_length");
+
+    for length in [1_000_u32, 100_000, 1_000_000] {
+        let dense: DenseVec<f64> = DenseVec::try_from_iter((0..length).map(|_| 0.5)).unwrap();
+        // The indices are spread over the full length of the dense vector.
+        let sparse: SparseVec<u32, f64> =
+            SparseVec::try_from_iter((0..10).map(|entry| (entry * (length / 10), 0.5))).unwrap();
+
+        group.bench_function(BenchmarkId::from_parameter(length), |bencher| {
+            bencher.iter(|| black_box(black_box(&dense).dot(black_box(&sparse))))
+        });
+    }
+}
+
+criterion_group!(benches, bench_mixed, bench_dot_by_dense_length);
 criterion_main!(benches);
