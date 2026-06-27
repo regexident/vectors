@@ -57,8 +57,12 @@ where
 
 // MARK: Slice Storage
 
-/// A borrowing iterator over a dense vector's components and their
-/// implicit indices, backed by a slice.
+/// An iterator over a dense vector's components and their implicit
+/// indices, backed by a slice.
+///
+/// This is the borrowing iterator of each dense storage. It is also the
+/// owning iterator of [`DenseSliceStorage`](super::DenseSliceStorage),
+/// because that storage does not own its components.
 pub struct DenseSliceIter<'a, Idx, T> {
     inner: Indexed<Idx, Copied<core::slice::Iter<'a, T>>>,
 }

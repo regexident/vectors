@@ -9,6 +9,7 @@
 //! |-------|---------|-------------|
 //! | `DenseVec<T>` | `Vec<T>` | Heap-allocated |
 //! | `DenseArrayVec<T, const N>` | `ArrayVec<T, N>` | Stack-allocated, fixed capacity |
+//! | `DenseSlice<'a, T>` | `&'a [T]` | Borrowed, read access only |
 
 use core::fmt;
 use std::marker::PhantomData;
@@ -52,7 +53,7 @@ pub trait DenseVector: Vector {
 }
 
 /// A dense vector backed by storage `S`.
-#[derive(Default, Clone, Eq, PartialEq)]
+#[derive(Default, Copy, Clone, Eq, PartialEq)]
 pub struct GenericDenseVec<T, S> {
     pub(crate) storage: S,
     _phantom: PhantomData<T>,
@@ -73,6 +74,36 @@ pub type DenseVec<T> = GenericDenseVec<T, DenseVecStorage<T>>;
 
 /// Stack-allocated dense vector with capacity `N`.
 pub type DenseArrayVec<T, const N: usize> = GenericDenseVec<T, DenseArrayVecStorage<T, N>>;
+
+/// Borrowed dense vector with read access only.
+///
+/// The vector is `Copy`, and it does not need an allocator.
+pub type DenseSlice<'a, T> = GenericDenseVec<T, DenseSliceStorage<'a, T>>;
+
+impl<'a, T> DenseSlice<'a, T> {
+    /// Creates a vector that borrows `values` as its components.
+    ///
+    /// This function does not copy data. It is a `const fn`, so a `static`
+    /// item can contain the vector.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vectors::Dot;
+    /// use vectors::dense::DenseSlice;
+    ///
+    /// static WEIGHTS: DenseSlice<'static, f32> = DenseSlice::from_slice(&[0.5, -1.0, 2.0]);
+    ///
+    /// let query = DenseSlice::from_slice(&[1.0, 0.0, 1.0]);
+    /// assert!((WEIGHTS.dot(&query) - 2.5).abs() < 1e-6);
+    /// ```
+    pub const fn from_slice(values: &'a [T]) -> Self {
+        Self {
+            storage: DenseSliceStorage::new(values),
+            _phantom: PhantomData,
+        }
+    }
+}
 
 impl<T, S> GenericDenseVec<T, S>
 where
@@ -181,5 +212,47 @@ where
         Idx: Index,
     {
         self.storage.into_iter()
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod tests {
+    use crate::sparse::SparseVec;
+    use crate::{Distance, Dot, TryFromIterator};
+
+    use super::*;
+
+    static WEIGHTS: DenseSlice<'static, f32> = DenseSlice::from_slice(&[0.5, -1.0, 2.0]);
+
+    #[test]
+    fn static_slice_gives_products_with_another_slice() {
+        let query = [1.0, 3.0, 4.0];
+        let query = DenseSlice::from_slice(&query);
+        // A binding by value moves out of the `static`, so the vector is `Copy`.
+        let weights = WEIGHTS;
+
+        assert_eq!(weights.dot(&query), 5.5);
+        assert_eq!(query.dot(&weights), 5.5);
+        assert_eq!(weights.squared_distance(&query), 20.25);
+        assert_eq!(query.squared_distance(&weights), 20.25);
+    }
+
+    #[test]
+    fn slice_gives_products_with_sparse_vector() {
+        let sparse: SparseVec<usize, f32> = SparseVec::try_from_iter([(0, 2.0), (2, 3.0)]).unwrap();
+
+        assert_eq!(WEIGHTS.dot(&sparse), 7.0);
+        assert_eq!(sparse.dot(&WEIGHTS), 7.0);
+        assert_eq!(WEIGHTS.squared_distance(&sparse), 4.25);
+    }
+
+    #[test]
+    fn slice_iterates_over_indices_and_values() {
+        let values = [0.5, 0.0, -2.0];
+        let slice = DenseSlice::from_slice(&values);
+        let expected: [(u8, f64); 3] = [(0, 0.5), (1, 0.0), (2, -2.0)];
+
+        assert_eq!(slice.iter::<u8>().collect::<Vec<_>>(), expected);
+        assert_eq!(slice.into_iter::<u8>().collect::<Vec<_>>(), expected);
     }
 }
