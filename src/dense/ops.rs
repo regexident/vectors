@@ -2,14 +2,14 @@ use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Sub, SubAssign};
 
 use num_traits::{MulAdd, MulAddAssign};
 
-use super::{DenseStorage, DenseVector, GenericDenseVec};
+use super::{DenseStorageMut, DenseVector, GenericDenseVec};
 
 // MARK: Add
 
 impl<T, S> Add<&Self> for GenericDenseVec<T, S>
 where
     T: for<'a> AddAssign<&'a T>,
-    S: DenseStorage<T>,
+    S: DenseStorageMut<T>,
     Self: DenseVector<Value = T>,
 {
     type Output = Self;
@@ -27,7 +27,7 @@ where
 impl<T, S> AddAssign<&Self> for GenericDenseVec<T, S>
 where
     T: for<'a> AddAssign<&'a T>,
-    S: DenseStorage<T>,
+    S: DenseStorageMut<T>,
     Self: DenseVector<Value = T>,
 {
     /// # Panics
@@ -49,7 +49,7 @@ where
 impl<T, S> Sub<&Self> for GenericDenseVec<T, S>
 where
     T: for<'a> SubAssign<&'a T>,
-    S: DenseStorage<T>,
+    S: DenseStorageMut<T>,
     Self: DenseVector<Value = T>,
 {
     type Output = Self;
@@ -67,7 +67,7 @@ where
 impl<T, S> SubAssign<&Self> for GenericDenseVec<T, S>
 where
     T: for<'a> SubAssign<&'a T>,
-    S: DenseStorage<T>,
+    S: DenseStorageMut<T>,
     Self: DenseVector<Value = T>,
 {
     /// # Panics
@@ -89,7 +89,7 @@ where
 impl<T, S> Mul<T> for GenericDenseVec<T, S>
 where
     T: Copy + MulAssign<T>,
-    S: DenseStorage<T>,
+    S: DenseStorageMut<T>,
     Self: DenseVector<Value = T>,
 {
     type Output = Self;
@@ -104,7 +104,7 @@ where
 impl<T, S> MulAssign<T> for GenericDenseVec<T, S>
 where
     T: Copy + MulAssign<T>,
-    S: DenseStorage<T>,
+    S: DenseStorageMut<T>,
     Self: DenseVector<Value = T>,
 {
     #[inline]
@@ -120,7 +120,7 @@ where
 impl<T, S> Div<T> for GenericDenseVec<T, S>
 where
     T: Copy + DivAssign<T>,
-    S: DenseStorage<T>,
+    S: DenseStorageMut<T>,
     Self: DenseVector<Value = T>,
 {
     type Output = Self;
@@ -135,7 +135,7 @@ where
 impl<T, S> DivAssign<T> for GenericDenseVec<T, S>
 where
     T: Copy + DivAssign<T>,
-    S: DenseStorage<T>,
+    S: DenseStorageMut<T>,
     Self: DenseVector<Value = T>,
 {
     #[inline]
@@ -151,7 +151,7 @@ where
 impl<T, S> MulAdd<T, &Self> for GenericDenseVec<T, S>
 where
     T: Copy + MulAddAssign<T, T>,
-    S: DenseStorage<T>,
+    S: DenseStorageMut<T>,
     Self: DenseVector<Value = T>,
 {
     type Output = Self;
@@ -169,7 +169,7 @@ where
 impl<T, S> MulAddAssign<T, &Self> for GenericDenseVec<T, S>
 where
     T: Copy + MulAddAssign<T, T>,
-    S: DenseStorage<T>,
+    S: DenseStorageMut<T>,
     Self: DenseVector<Value = T>,
 {
     /// # Panics
