@@ -22,6 +22,7 @@ Please make sure to add your changes to the appropriate categories:
 
 - `DenseSlice`, a dense vector that borrows a `&[T]` and gives read access only, with its storage `DenseSliceStorage`. The vector is `Copy` and does not need `std` or `alloc`. `DenseSlice::from_slice` is a `const fn`, so a `static` item can contain the vector.
 - `as_slice` on each dense vector, which gives a `DenseSlice` of the same components without a copy.
+- `dot`, `squared_distance`, and `distance` accept two dense vectors with different storages, such as `Vec`, `ArrayVec`, and a slice.
 - `DenseSlice::to_vec`, which copies the components into a `DenseVec`. It requires the feature `alloc`.
 - `DenseVec::resize`, which changes the number of components and gives each new component a given value, as `Vec::resize` does. It requires the feature `alloc`.
 - `SparseSlice`, a sparse vector that borrows a `&[Idx]` and a `&[T]` and gives read access only, with its storage `SparseSliceStorage`. The vector is `Copy` and does not need `std` or `alloc`. It can contain stored zeros. `SparseSlice::from_canonical_slices` is a `const fn`, so a `static` item can contain the vector. This function trusts the caller to give strictly increasing indices.
@@ -35,6 +36,7 @@ Please make sure to add your changes to the appropriate categories:
 - Breaking: a custom storage type that gives mutable access must implement two traits. To correct your code, move `values_mut` and `indices_mut` to an implementation of `DenseStorageMut` or `SparseStorageMut`.
 - Breaking: `try_from_iter` of a sparse vector now checks the order of all entries, including entries with a zero value. An entry with a zero value that is out of order, or that has the same index as the entry before or after it, is an error. To correct your code, remove the entries with a zero value from the input before the call, or give all entries in strictly increasing order of the indices.
 - Breaking: if the first entry that does not fit in a `SparseArrayVec` is also out of order or a duplicate, `try_from_iter` now returns `UnsortedIndices` or `DuplicateIndices` instead of `StorageExceeded`. To correct your code, handle these two errors for such input.
+- Breaking: the compiler no longer infers the storage of the right operand of `dot`, `squared_distance`, and `distance` from the left operand. If the compiler reports that type annotations are necessary, give the type of the right operand, such as `DenseVec<f64>`.
 
 ### Deprecated
 

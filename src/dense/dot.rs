@@ -7,17 +7,18 @@ use crate::{Dot, Index, Value};
 
 use super::{DenseStorage, GenericDenseVec};
 
-impl<T, S> Dot for GenericDenseVec<T, S>
+impl<T, S, S2> Dot<GenericDenseVec<T, S2>> for GenericDenseVec<T, S>
 where
     T: Copy + Num,
     S: DenseStorage<T>,
+    S2: DenseStorage<T>,
 {
     type Output = T;
 
     /// # Panics
     ///
     /// Panics if `self` and `rhs` have different lengths.
-    fn dot(&self, rhs: &Self) -> <Self as Dot>::Output {
+    fn dot(&self, rhs: &GenericDenseVec<T, S2>) -> <Self as Dot<GenericDenseVec<T, S2>>>::Output {
         let lhs_slice = self.storage.values();
         let rhs_slice = rhs.storage.values();
         assert_eq!(lhs_slice.len(), rhs_slice.len(), "dimension mismatch");
