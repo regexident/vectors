@@ -90,6 +90,35 @@ fn sparse_storages_give_bit_identical_results(
     prop_assert_eq!(results, [[results[0][0]; 3]; 3]);
 }
 
+#[proptest]
+fn mixed_storages_give_bit_identical_results_in_both_directions(
+    #[strategy(vec(-1e3_f64..1e3, 0..16))] components: Vec<f64>,
+    #[strategy(btree_map(0_u16..32, -1e3_f64..1e3, 0..16))] entries: BTreeMap<u16, f64>,
+) {
+    let (indices, values): (Vec<u16>, Vec<f64>) = entries.clone().into_iter().unzip();
+    let dense = (
+        DenseVec::try_from_iter(components.iter().copied()).unwrap(),
+        DenseArrayVec::<f64, 16>::try_from_iter(components.iter().copied()).unwrap(),
+        DenseSlice::from_slice(&components),
+    );
+    let sparse = (
+        SparseVec::try_from_iter(entries.clone()).unwrap(),
+        SparseArrayVec::<u16, f64, 32>::try_from_iter(entries).unwrap(),
+        SparseSlice::try_from_slices(&indices, &values).unwrap(),
+    );
+
+    let results = [
+        row!(dense.0, sparse),
+        row!(dense.1, sparse),
+        row!(dense.2, sparse),
+        row!(sparse.0, dense),
+        row!(sparse.1, dense),
+        row!(sparse.2, dense),
+    ];
+
+    prop_assert_eq!(results, [[results[0][0]; 3]; 6]);
+}
+
 #[test]
 #[should_panic(expected = "dimension mismatch")]
 fn dot_panics_on_different_lengths_of_different_storages() {

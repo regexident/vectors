@@ -1,8 +1,10 @@
 use std::ops::{Add, Mul, Sub};
 
-use num_traits::Zero;
+use num_traits::{Signed, Zero};
 
-use crate::Distance;
+use crate::common::squared_distance_mixed;
+use crate::dense::{DenseStorage, GenericDenseVec};
+use crate::{Distance, Index};
 
 use super::{GenericSparseVec, SparseStorage};
 
@@ -41,6 +43,37 @@ where
         }
 
         result
+    }
+}
+
+impl<Idx, T, S, S2> Distance<GenericDenseVec<T, S2>> for GenericSparseVec<Idx, T, S>
+where
+    Idx: Index,
+    T: Copy + Signed,
+    S: SparseStorage<Idx, T>,
+    S2: DenseStorage<T>,
+{
+    type Output = T;
+
+    /// Calculates the squared Euclidean distance between `self` and `rhs`.
+    ///
+    /// The dense vector `rhs` is zero beyond its length. Thus an entry of
+    /// `self` with an index at or beyond the length of `rhs` adds the square of
+    /// its value.
+    ///
+    /// The time depends on the number of stored entries of `self` and on the
+    /// length of `rhs`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the storage of `self` gives different numbers of indices and
+    /// values.
+    fn squared_distance(&self, rhs: &GenericDenseVec<T, S2>) -> Self::Output {
+        squared_distance_mixed(
+            rhs.storage.values(),
+            self.storage.indices(),
+            self.storage.values(),
+        )
     }
 }
 
