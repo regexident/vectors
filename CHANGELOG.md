@@ -24,6 +24,7 @@ Please make sure to add your changes to the appropriate categories:
 - `as_slice` on each dense vector, which gives a `DenseSlice` of the same components without a copy.
 - `DenseSlice::to_vec`, which copies the components into a `DenseVec`. It requires the feature `alloc`.
 - `DenseVec::resize`, which changes the number of components and gives each new component a given value, as `Vec::resize` does. It requires the feature `alloc`.
+- `SparseSlice`, a sparse vector that borrows a `&[Idx]` and a `&[T]` and gives read access only, with its storage `SparseSliceStorage`. The vector is `Copy` and does not need `std` or `alloc`. It can contain stored zeros. `SparseSlice::from_canonical_slices` is a `const fn`, so a `static` item can contain the vector. This function trusts the caller to give strictly increasing indices.
 
 ### Changed
 

@@ -48,7 +48,7 @@ pub trait FromCanonicalPairs<Idx, T>: Sized {
 /// This trait gives read access to the indices and values. For mutable
 /// access, see [`SparseStorageMut`].
 ///
-/// Implemented by `Vec<T>` and `ArrayVec<T, N>`.
+/// Implemented by the storages for `Vec<T>`, `ArrayVec<T, N>`, and `&[T]`.
 pub trait SparseStorage<Idx, T> {
     /// The iterator type returned by [`iter`](SparseStorage::iter).
     type Iter<'a>: Iterator<Item = (Idx, T)>
@@ -504,6 +504,76 @@ where
 }
 
 impl<Idx, T, const N: usize> fmt::Debug for SparseArrayVecStorage<Idx, T, N>
+where
+    Idx: fmt::Debug + Copy + Index,
+    T: fmt::Debug + Copy,
+{
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
+// MARK: Slice Storage
+
+/// Borrowed storage for a sparse vector.
+///
+/// Wraps a shared slice of indices and a shared slice of values with the same
+/// length. The storage gives read access only, and it does not allocate.
+#[derive(Default, Copy, Clone, Eq, PartialEq)]
+pub struct SparseSliceStorage<'a, Idx, T> {
+    indices: &'a [Idx],
+    values: &'a [T],
+}
+
+impl<'a, Idx, T> SparseSliceStorage<'a, Idx, T> {
+    pub(super) const fn from_canonical_slices(indices: &'a [Idx], values: &'a [T]) -> Self {
+        assert!(
+            indices.len() == values.len(),
+            "parallel slice length mismatch"
+        );
+
+        Self { indices, values }
+    }
+}
+
+impl<'a, Idx, T> SparseStorage<Idx, T> for SparseSliceStorage<'a, Idx, T>
+where
+    Idx: Index,
+    T: Copy,
+{
+    type Iter<'b>
+        = SparseSliceIter<'b, Idx, T>
+    where
+        Self: 'b;
+
+    type IntoIter = SparseSliceIter<'a, Idx, T>;
+
+    fn len(&self) -> usize {
+        self.values.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.values.is_empty()
+    }
+
+    fn indices(&self) -> &[Idx] {
+        self.indices
+    }
+
+    fn values(&self) -> &[T] {
+        self.values
+    }
+
+    fn iter<'b>(&'b self) -> Self::Iter<'b> {
+        SparseSliceIter::new(self.indices.iter(), self.values.iter())
+    }
+
+    fn into_iter(self) -> Self::IntoIter {
+        SparseSliceIter::new(self.indices.iter(), self.values.iter())
+    }
+}
+
+impl<Idx, T> fmt::Debug for SparseSliceStorage<'_, Idx, T>
 where
     Idx: fmt::Debug + Copy + Index,
     T: fmt::Debug + Copy,

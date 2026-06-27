@@ -5,8 +5,12 @@ use alloc::vec::IntoIter as VecIntoIter;
 
 // MARK: Slice Storage
 
-/// A borrowing iterator over a sparse vector's `(index, value)` pairs,
-/// backed by parallel slices.
+/// An iterator over a sparse vector's `(index, value)` pairs, backed by
+/// parallel slices.
+///
+/// This is the borrowing iterator of the storages of this crate. It is also the
+/// owning iterator of [`SparseSliceStorage`](super::SparseSliceStorage),
+/// because that storage does not own its entries.
 pub struct SparseSliceIter<'a, Idx, T> {
     inner: Zip<Copied<core::slice::Iter<'a, Idx>>, Copied<core::slice::Iter<'a, T>>>,
 }
