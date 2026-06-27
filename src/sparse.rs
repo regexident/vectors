@@ -98,6 +98,13 @@ pub type SparseArrayVec<Idx, T, const N: usize> =
 ///
 /// The vector is `Copy` if `Idx` and `T` are `Copy`, and it does not need an
 /// allocator. It borrows one slice of indices and one slice of values.
+///
+/// The vector can contain stored zeros, because it cannot remove them from the
+/// borrowed slices. Thus `len` returns the number of stored values, and this
+/// number can include zeros. If all values are finite, `dot` and
+/// `squared_distance` give the same result with and without stored zeros. `==`
+/// compares the stored entries, so a vector with a stored zero is not equal to
+/// the vector without it.
 pub type SparseSlice<'a, Idx, T> = GenericSparseVec<Idx, T, SparseSliceStorage<'a, Idx, T>>;
 
 impl<'a, Idx, T> SparseSlice<'a, Idx, T> {
@@ -334,5 +341,30 @@ mod tests {
         let slice = SparseSlice::<u8, f64>::from_canonical_slices(&[1, 3], &[0.5, 0.0]);
 
         assert_eq!(format!("{slice:?}"), "[(1, 0.5), (3, 0.0)]");
+    }
+
+    #[test]
+    fn stored_zeros_count_in_len_but_do_not_change_products() {
+        let with_zeros = SparseSlice::<u16, f32>::from_canonical_slices(
+            &[0, 1, 3, 5, 9],
+            &[0.0, 2.0, 0.0, 4.0, 0.0],
+        );
+        let without_zeros = SparseSlice::<u16, f32>::from_canonical_slices(&[1, 5], &[2.0, 4.0]);
+        let other =
+            SparseSlice::<u16, f32>::from_canonical_slices(&[0, 1, 5, 7], &[8.0, 0.5, 0.25, 1.0]);
+        let dense = DenseSlice::from_slice(&[1.0, 3.0, 5.0, 7.0, 9.0, 11.0]);
+
+        assert_eq!(with_zeros.len(), 5);
+        assert_eq!(without_zeros.len(), 2);
+
+        for slice in [with_zeros, without_zeros] {
+            assert_eq!(slice.dot(&other), 2.0);
+            assert_eq!(other.dot(&slice), 2.0);
+            assert_eq!(slice.squared_distance(&other), 81.3125);
+            assert_eq!(other.squared_distance(&slice), 81.3125);
+            assert_eq!(slice.dot(&dense), 50.0);
+            assert_eq!(dense.dot(&slice), 50.0);
+            assert_eq!(dense.squared_distance(&slice), 206.0);
+        }
     }
 }
