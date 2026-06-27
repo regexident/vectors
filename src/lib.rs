@@ -44,7 +44,7 @@ struct ReadmeDoctests;
 
 /// The crate's prelude
 pub mod prelude {
-    pub use super::{Distance, Dot, Vector};
+    pub use super::{AddScaledAssign, Distance, Dot, Vector};
 }
 
 /// Numeric index types that can be used to identify vector components.
@@ -187,4 +187,39 @@ pub trait Distance<Rhs = Self>: Sized {
     {
         self.squared_distance(rhs).sqrt()
     }
+}
+
+/// The trait for types that can add a scaled vector to themselves in place.
+///
+/// [`add_scaled_assign`](AddScaledAssign::add_scaled_assign) computes
+/// `self = self + factor * rhs`. For example, a training algorithm uses this
+/// operation to change a weight vector.
+///
+/// This operation is different from `mul_add_assign` of the trait
+/// [`MulAddAssign`](num_traits::MulAddAssign). The call
+/// `self.mul_add_assign(a, &b)` computes `self = self * a + b`, so it scales
+/// `self`. The call `self.add_scaled_assign(factor, &rhs)` scales `rhs` only.
+///
+/// # Examples
+///
+/// ```
+/// use num_traits::MulAddAssign;
+/// use vectors::dense::{DenseArrayVec, DenseVector};
+/// use vectors::{AddScaledAssign, TryFromIterator};
+///
+/// let rhs: DenseArrayVec<i32, 2> = DenseArrayVec::try_from_iter([10, 20]).unwrap();
+///
+/// let mut sum: DenseArrayVec<i32, 2> = DenseArrayVec::try_from_iter([1, 2]).unwrap();
+/// sum.add_scaled_assign(3, &rhs);
+/// assert_eq!(sum.values(), [31, 62]);
+///
+/// let mut product: DenseArrayVec<i32, 2> = DenseArrayVec::try_from_iter([1, 2]).unwrap();
+/// product.mul_add_assign(3, &rhs);
+/// assert_eq!(product.values(), [13, 26]);
+/// ```
+pub trait AddScaledAssign<T, Rhs = Self>: Sized {
+    /// Computes `self = self + factor * rhs` in place.
+    ///
+    /// Each implementation documents the right operands that cause a panic.
+    fn add_scaled_assign(&mut self, factor: T, rhs: &Rhs);
 }

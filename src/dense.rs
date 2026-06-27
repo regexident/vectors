@@ -20,6 +20,7 @@ use crate::Index;
 use crate::TryFromIterator;
 use crate::Vector;
 
+mod add_scaled;
 mod distance;
 mod dot;
 mod iter;
