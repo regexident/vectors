@@ -81,6 +81,23 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo clippy --workspace --all-targets --all-features --tests --examples --benches -- -D warnings
 
+  miri:
+    name: Miri
+    runs-on: ubuntu-latest
+    env:
+      # `proptest` reads its configuration from the environment and writes
+      # its regression files, and isolation prevents these operations.
+      MIRIFLAGS: -Zmiri-disable-isolation
+      # Miri is slow, thus each property runs only a small number of cases.
+      PROPTEST_CASES: "8"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: nightly
+          components: miri, rust-src
+      - run: cargo miri test --lib --tests
+
   minimal_versions:
     name: Compile and test with minimal versions
     runs-on: ubuntu-latest
