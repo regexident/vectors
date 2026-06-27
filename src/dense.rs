@@ -17,6 +17,8 @@
 //! `serde::Serialize` as a sequence of its values, in the order of the
 //! components. The form does not depend on the storage, so a `DenseSlice`
 //! gives the same serialized form as any other storage with the same values.
+//! A serialized dense vector deserializes as a `DenseVec` or a
+//! `DenseArrayVec` if the vector has the capacity for it.
 //!
 //! A change to this form is a breaking change.
 
