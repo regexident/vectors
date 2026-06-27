@@ -87,6 +87,7 @@ fn sparse_slice_with_unordered_indices_reads_only_its_entries(
         for (distance, first, second) in [
             (slice.squared_distance(&other), left.len(), right.len()),
             (dense.squared_distance(&slice), dense.len(), left.len()),
+            (slice.squared_distance(&dense), left.len(), dense.len()),
         ] {
             assert!(distance >= first.abs_diff(second) as f64);
             assert!(distance <= (first + second) as f64);

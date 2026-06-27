@@ -29,6 +29,7 @@ Please make sure to add your changes to the appropriate categories:
 - `as_slice` on each sparse vector, which gives a `SparseSlice` of the same entries without a copy or a check of the order.
 - `SparseSlice::to_vec`, which copies the entries that are not zero into a `SparseVec`. It requires the feature `alloc`.
 - `dot`, `squared_distance`, and `distance` accept two dense vectors, or two sparse vectors, with different storages, such as `Vec`, `ArrayVec`, and a slice.
+- `squared_distance` and `distance` accept a sparse vector and then a dense vector, with each storage.
 - The trait `ToUsize`, which converts an index to `usize`, or gives `None` if `usize` cannot represent the value. The crate implements it for `u8`, `u16`, `u32`, `u64`, and `usize`.
 
 ### Changed

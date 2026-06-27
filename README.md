@@ -10,14 +10,13 @@ Sparse & dense vectors for use in high dimensional vector spaces.
 
 `DenseVec` stores each component of a vector. `SparseVec` stores only the non-zero entries, as pairs of an index and a value. The trait `Dot` gives the dot product. The trait `Distance` gives the squared distance and the Euclidean distance.
 
-- `dot` accepts two dense vectors, two sparse vectors, or one of each in either order.
-- `squared_distance` and `distance` accept two dense vectors, two sparse vectors, or a dense vector and then a sparse vector.
+`dot`, `squared_distance`, and `distance` accept two dense vectors, two sparse vectors, or one of each in either order.
 
 The two vectors can use different storages, for example a `Vec` and a slice, or two different capacities `N`. Their element types must be the same, and two sparse vectors must also have the same index type.
 
 Two dense vectors must have the same length. If the lengths differ, these methods panic.
 
-In the dot product of a dense vector and a sparse vector, the dense vector is zero beyond its length. Thus `dot` ignores each entry with an index at or beyond that length. The time for this product depends on the number of stored entries, not on the length.
+In a product or a distance of a dense vector and a sparse vector, the dense vector is zero beyond its length. Thus `dot` ignores each entry with an index at or beyond that length, but `squared_distance` adds the square of its value. The time of `dot` depends on the number of stored entries, not on the length. The time of `squared_distance` depends on both.
 
 ```rust
 use vectors::dense::DenseVec;
@@ -45,6 +44,8 @@ assert!((dense_1.dot(&sparse_2) - 4.0).abs() < 1e-10);
 assert!((sparse_2.dot(&dense_1) - 4.0).abs() < 1e-10);
 assert!((dense_1.squared_distance(&sparse_2) - 25.0).abs() < 1e-10);
 assert!((dense_1.distance(&sparse_2) - 5.0).abs() < 1e-10);
+assert!((sparse_2.squared_distance(&dense_1) - 25.0).abs() < 1e-10);
+assert!((sparse_2.distance(&dense_1) - 5.0).abs() < 1e-10);
 ```
 
 ## Borrowed dense vectors
@@ -124,7 +125,7 @@ assert_eq!(v.iter().collect::<Vec<_>>(), [(0, 1.0), (2, 3.0)]);
 
 A `SparseSlice` can contain stored zeros, and `len` includes them.
 
-`dot` accepts a `SparseSlice` with another sparse vector, or with a dense vector in either order. `squared_distance` and `distance` accept a `SparseSlice` with another sparse vector, or a dense vector and then a `SparseSlice`.
+`dot`, `squared_distance`, and `distance` accept a `SparseSlice` with another sparse vector, or with a dense vector in either order.
 
 ```rust
 use vectors::dense::DenseSlice;
