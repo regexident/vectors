@@ -7,17 +7,21 @@ use crate::sparse::{GenericSparseVec, SparseStorage};
 
 use super::{DenseStorage, GenericDenseVec};
 
-impl<T, S> Distance for GenericDenseVec<T, S>
+impl<T, S, S2> Distance<GenericDenseVec<T, S2>> for GenericDenseVec<T, S>
 where
     T: Copy + Signed,
     S: DenseStorage<T>,
+    S2: DenseStorage<T>,
 {
     type Output = T;
 
     /// # Panics
     ///
     /// Panics if `self` and `rhs` have different lengths.
-    fn squared_distance(&self, rhs: &Self) -> <Self as Distance>::Output {
+    fn squared_distance(
+        &self,
+        rhs: &GenericDenseVec<T, S2>,
+    ) -> <Self as Distance<GenericDenseVec<T, S2>>>::Output {
         let lhs_slice = self.storage.values();
         let rhs_slice = rhs.storage.values();
         assert_eq!(lhs_slice.len(), rhs_slice.len(), "dimension mismatch");

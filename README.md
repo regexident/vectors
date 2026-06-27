@@ -13,9 +13,9 @@ Sparse & dense vectors for use in high dimensional vector spaces.
 - `dot` accepts two dense vectors, two sparse vectors, or one of each in either order.
 - `squared_distance` and `distance` accept two dense vectors, two sparse vectors, or a dense vector and then a sparse vector.
 
-Two dense vectors must have the same type, and so must two sparse vectors. The type includes the storage and, for a fixed capacity, `N`. A dense vector and a sparse vector can use different storages.
+The two vectors can use different storages, for example a `Vec` and a slice, or two different capacities `N`. Two sparse vectors are an exception, because they must have the same type.
 
-Two dense vectors must also have the same length. If the lengths differ, these methods panic.
+The two vectors must have the same element type. Two dense vectors must also have the same length. If the lengths differ, these methods panic.
 
 ```rust
 use vectors::dense::DenseVec;
@@ -50,7 +50,7 @@ assert!((dense_1.distance(&sparse_2) - 5.0).abs() < 1e-10);
 `DenseSlice` borrows a slice as its components. It gives read access only, and it does not need the feature `alloc`.
 
 - `DenseSlice::from_slice` creates a vector from a slice. It is a `const fn`, so a `static` item can contain the vector.
-- `as_slice` borrows any dense vector as a `DenseSlice`. Vectors with different storages then have the same type, so `dot`, `squared_distance`, and `distance` accept them.
+- `as_slice` borrows any dense vector as a `DenseSlice`, without a copy.
 - `to_vec` copies a `DenseSlice` into a `DenseVec`. It requires the feature `alloc`.
 
 ```rust
@@ -61,7 +61,7 @@ use vectors::{Dot, TryFromIterator};
 static WEIGHTS: DenseSlice<'static, f32> = DenseSlice::from_slice(&[0.5, -1.0, 2.0]);
 
 let query: DenseArrayVec<f32, 3> = DenseArrayVec::try_from_iter([1.0, 0.0, 1.0]).unwrap();
-assert!((WEIGHTS.dot(&query.as_slice()) - 2.5).abs() < 1e-6);
+assert!((WEIGHTS.dot(&query) - 2.5).abs() < 1e-6);
 
 // One buffer can hold many vectors
 let buffer: [f64; 4] = [1.0, 2.0, 3.0, 4.0];
