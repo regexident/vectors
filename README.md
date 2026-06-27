@@ -45,6 +45,35 @@ assert!((dense_1.squared_distance(&sparse_2) - 25.0).abs() < 1e-10);
 assert!((dense_1.distance(&sparse_2) - 5.0).abs() < 1e-10);
 ```
 
+## Borrowed dense vectors
+
+`DenseSlice` borrows a slice as its components. It gives read access only, and it does not need the feature `alloc`.
+
+- `DenseSlice::from_slice` creates a vector from a slice. It is a `const fn`, so a `static` item can contain the vector.
+- `as_slice` borrows any dense vector as a `DenseSlice`. Vectors with different storages then have the same type, so `dot`, `squared_distance`, and `distance` accept them.
+- `to_vec` copies a `DenseSlice` into a `DenseVec`. It requires the feature `alloc`.
+
+```rust
+use vectors::dense::{DenseArrayVec, DenseSlice, DenseVec, DenseVector};
+use vectors::{Dot, TryFromIterator};
+
+// A `static` item can hold a model, for example in flash memory
+static WEIGHTS: DenseSlice<'static, f32> = DenseSlice::from_slice(&[0.5, -1.0, 2.0]);
+
+let query: DenseArrayVec<f32, 3> = DenseArrayVec::try_from_iter([1.0, 0.0, 1.0]).unwrap();
+assert!((WEIGHTS.dot(&query.as_slice()) - 2.5).abs() < 1e-6);
+
+// One buffer can hold many vectors
+let buffer: [f64; 4] = [1.0, 2.0, 3.0, 4.0];
+let first = DenseSlice::from_slice(&buffer[..2]);
+let second = DenseSlice::from_slice(&buffer[2..]);
+assert!((first.dot(&second) - 11.0).abs() < 1e-10);
+
+// `to_vec` copies the components into a `DenseVec`
+let owned: DenseVec<f64> = second.to_vec();
+assert_eq!(owned.values(), [3.0, 4.0]);
+```
+
 ## Constructing sparse vectors
 
 A sparse vector holds its entries in strictly increasing order of the indices, and it holds no zero values. Each constructor handles its input differently:

@@ -22,6 +22,7 @@ Please make sure to add your changes to the appropriate categories:
 
 - `DenseSlice`, a dense vector that borrows a `&[T]` and gives read access only, with its storage `DenseSliceStorage`. The vector is `Copy` and does not need `std` or `alloc`. `DenseSlice::from_slice` is a `const fn`, so a `static` item can contain the vector.
 - `as_slice` on each dense vector, which gives a `DenseSlice` of the same components without a copy.
+- `DenseSlice::to_vec`, which copies the components into a `DenseVec`. It requires the feature `alloc`.
 
 ### Changed
 
