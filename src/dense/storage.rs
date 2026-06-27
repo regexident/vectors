@@ -13,6 +13,9 @@ use super::{DenseArrayVecIntoIter, DenseSliceIter};
 
 /// Backing storage for dense vectors.
 ///
+/// This trait gives read access to the components. For mutable access, see
+/// [`DenseStorageMut`].
+///
 /// Implemented by `Vec<T>` and `ArrayVec<T, N>`.
 pub trait DenseStorage<T>: Sized {
     /// The iterator type returned by [`iter`](DenseStorage::iter).
@@ -34,9 +37,6 @@ pub trait DenseStorage<T>: Sized {
     /// Returns a slice containing the entire value storage.
     fn values(&self) -> &[T];
 
-    /// Returns a mutable slice containing the entire value storage.
-    fn values_mut(&mut self) -> &mut [T];
-
     /// Returns a borrowing iterator over `(index, value)` pairs.
     fn iter<'a, Idx>(&'a self) -> Self::Iter<'a, Idx>
     where
@@ -47,6 +47,17 @@ pub trait DenseStorage<T>: Sized {
     fn into_iter<Idx>(self) -> Self::IntoIter<Idx>
     where
         Idx: Index;
+}
+
+/// Backing storage for dense vectors with mutable access to the components.
+///
+/// The operators that change a [`GenericDenseVec`](super::GenericDenseVec)
+/// in place require this trait.
+///
+/// Implemented by `Vec<T>` and `ArrayVec<T, N>`.
+pub trait DenseStorageMut<T>: DenseStorage<T> {
+    /// Returns a mutable slice containing the entire value storage.
+    fn values_mut(&mut self) -> &mut [T];
 }
 
 // MARK: Vec Storage
@@ -103,10 +114,6 @@ where
         self.values.as_slice()
     }
 
-    fn values_mut(&mut self) -> &mut [T] {
-        self.values.as_mut_slice()
-    }
-
     fn iter<'a, Idx>(&'a self) -> Self::Iter<'a, Idx>
     where
         Idx: Index + 'a,
@@ -120,6 +127,16 @@ where
         Idx: Index,
     {
         DenseVecIntoIter::new(self.values.into_iter())
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<T> DenseStorageMut<T> for DenseVecStorage<T>
+where
+    T: Copy,
+{
+    fn values_mut(&mut self) -> &mut [T] {
+        self.values.as_mut_slice()
     }
 }
 
@@ -221,10 +238,6 @@ where
         self.values.as_slice()
     }
 
-    fn values_mut(&mut self) -> &mut [T] {
-        self.values.as_mut_slice()
-    }
-
     fn iter<'a, Idx>(&'a self) -> Self::Iter<'a, Idx>
     where
         Idx: Index + 'a,
@@ -238,6 +251,15 @@ where
         Idx: Index,
     {
         DenseArrayVecIntoIter::new(self.values.into_iter())
+    }
+}
+
+impl<T, const N: usize> DenseStorageMut<T> for DenseArrayVecStorage<T, N>
+where
+    T: Copy,
+{
+    fn values_mut(&mut self) -> &mut [T] {
+        self.values.as_mut_slice()
     }
 }
 

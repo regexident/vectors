@@ -24,7 +24,8 @@ Please make sure to add your changes to the appropriate categories:
 
 ### Changed
 
-- n/a
+- Breaking: `values_mut` and `indices_mut` moved from `DenseStorage` and `SparseStorage` to the new traits `DenseStorageMut` and `SparseStorageMut`. The operators that change a dense vector in place require `DenseStorageMut`. To correct your code, add the mutable trait to the bounds, or import it.
+- Breaking: a custom storage type that gives mutable access must implement two traits. To correct your code, move `values_mut` and `indices_mut` to an implementation of `DenseStorageMut` or `SparseStorageMut`.
 
 ### Deprecated
 

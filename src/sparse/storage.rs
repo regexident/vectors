@@ -45,6 +45,9 @@ pub trait FromCanonicalPairs<Idx, T>: Sized {
 
 /// Backing storage for vector components.
 ///
+/// This trait gives read access to the indices and values. For mutable
+/// access, see [`SparseStorageMut`].
+///
 /// Implemented by `Vec<T>` and `ArrayVec<T, N>`.
 pub trait SparseStorage<Idx, T> {
     /// The iterator type returned by [`iter`](SparseStorage::iter).
@@ -63,20 +66,29 @@ pub trait SparseStorage<Idx, T> {
     /// Returns a slice containing the entire index storage.
     fn indices(&self) -> &[Idx];
 
-    /// Returns a mutable slice containing the entire index storage.
-    fn indices_mut(&mut self) -> &mut [Idx];
-
     /// Returns a slice containing the entire value storage.
     fn values(&self) -> &[T];
-
-    /// Returns a mutable slice containing the entire value storage.
-    fn values_mut(&mut self) -> &mut [T];
 
     /// Returns a borrowing iterator over `(index, value)` pairs.
     fn iter<'a>(&'a self) -> Self::Iter<'a>;
 
     /// Returns an owning iterator over `(index, value)` pairs.
     fn into_iter(self) -> Self::IntoIter;
+}
+
+/// Backing storage for vector components with mutable access to them.
+///
+/// Implemented by `Vec<T>` and `ArrayVec<T, N>`.
+pub trait SparseStorageMut<Idx, T>: SparseStorage<Idx, T> {
+    /// Returns a mutable slice containing the entire index storage.
+    ///
+    /// The indices must stay strictly increasing. A violation is a logic
+    /// error: an operation on the storage can then give an incorrect result
+    /// or panic, but it does not cause undefined behavior.
+    fn indices_mut(&mut self) -> &mut [Idx];
+
+    /// Returns a mutable slice containing the entire value storage.
+    fn values_mut(&mut self) -> &mut [T];
 }
 
 // MARK: Vec Storage
@@ -147,16 +159,8 @@ where
         self.indices.as_slice()
     }
 
-    fn indices_mut(&mut self) -> &mut [Idx] {
-        self.indices.as_mut_slice()
-    }
-
     fn values(&self) -> &[T] {
         self.values.as_slice()
-    }
-
-    fn values_mut(&mut self) -> &mut [T] {
-        self.values.as_mut_slice()
     }
 
     fn iter<'a>(&'a self) -> Self::Iter<'a> {
@@ -165,6 +169,21 @@ where
 
     fn into_iter(self) -> Self::IntoIter {
         SparseVecIntoIter::new(self.indices.into_iter(), self.values.into_iter())
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<Idx, T> SparseStorageMut<Idx, T> for SparseVecStorage<Idx, T>
+where
+    Idx: Index,
+    T: Copy,
+{
+    fn indices_mut(&mut self) -> &mut [Idx] {
+        self.indices.as_mut_slice()
+    }
+
+    fn values_mut(&mut self) -> &mut [T] {
+        self.values.as_mut_slice()
     }
 }
 
@@ -345,16 +364,8 @@ where
         self.indices.as_slice()
     }
 
-    fn indices_mut(&mut self) -> &mut [Idx] {
-        self.indices.as_mut_slice()
-    }
-
     fn values(&self) -> &[T] {
         self.values.as_slice()
-    }
-
-    fn values_mut(&mut self) -> &mut [T] {
-        self.values.as_mut_slice()
     }
 
     fn iter<'a>(&'a self) -> Self::Iter<'a> {
@@ -363,6 +374,20 @@ where
 
     fn into_iter(self) -> Self::IntoIter {
         SparseArrayVecIntoIter::new(self.indices.into_iter(), self.values.into_iter())
+    }
+}
+
+impl<Idx, T, const N: usize> SparseStorageMut<Idx, T> for SparseArrayVecStorage<Idx, T, N>
+where
+    Idx: Index,
+    T: Copy,
+{
+    fn indices_mut(&mut self) -> &mut [Idx] {
+        self.indices.as_mut_slice()
+    }
+
+    fn values_mut(&mut self) -> &mut [T] {
+        self.values.as_mut_slice()
     }
 }
 
