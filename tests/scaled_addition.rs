@@ -4,12 +4,14 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use proptest::collection::vec;
+use proptest::option;
 use proptest::prop_assert_eq;
 use test_strategy::proptest;
 
 use vectors::TryFromIterator;
 use vectors::dense::{DenseArrayVec, DenseSlice, DenseVec, DenseVector};
 use vectors::prelude::*;
+use vectors::sparse::{SparseArrayVec, SparseSlice, SparseVec};
 
 /// The bits of the components.
 fn bits(values: &[f64]) -> Vec<u64> {
@@ -83,4 +85,116 @@ fn add_scaled_assign_with_factor_zero_does_not_hide_non_finite_values() {
     assert!(left.values()[0].is_nan());
     assert!(left.values()[1].is_nan());
     assert_eq!(left.values()[2], 3.0);
+}
+
+/// The message of the panic that `operation` causes.
+fn panic_message(operation: impl FnOnce()) -> String {
+    let payload = catch_unwind(AssertUnwindSafe(operation)).unwrap_err();
+
+    payload.downcast_ref::<String>().unwrap().clone()
+}
+
+#[proptest]
+fn add_scaled_assign_of_a_sparse_vector_equals_the_reference_loop_and_the_dense_operation(
+    #[strategy(vec((-1e3_f64..1e3, option::of(-1e3_f64..1e3)), 0..16))] components: Vec<(
+        f64,
+        Option<f64>,
+    )>,
+    #[strategy(-1e3_f64..1e3)] factor: f64,
+) {
+    let (left_values, right_components): (Vec<f64>, Vec<Option<f64>>) =
+        components.into_iter().unzip();
+    let entries: Vec<(u8, f64)> = (0..)
+        .zip(&right_components)
+        .filter_map(|(index, component)| component.map(|value| (index, value)))
+        .filter(|&(_, value)| value != 0.0)
+        .collect();
+    let mut expected = left_values.clone();
+    for &(index, value) in &entries {
+        expected[usize::from(index)] += factor * value;
+    }
+
+    let left_vec: DenseVec<f64> = DenseVec::try_from_iter(left_values.iter().copied()).unwrap();
+    let left_array: DenseArrayVec<f64, 16> = DenseArrayVec::try_from_iter(left_values).unwrap();
+    let (indices, values): (Vec<u8>, Vec<f64>) = entries.iter().copied().unzip();
+    let right_slice = SparseSlice::from_canonical_slices(&indices, &values);
+    let right_u16: SparseArrayVec<u16, f64, 16> =
+        SparseArrayVec::try_from_iter(entries.iter().map(|&(index, value)| (index.into(), value)))
+            .unwrap();
+    let right_u32: SparseVec<u32, f64> =
+        SparseVec::try_from_iter(entries.iter().map(|&(index, value)| (index.into(), value)))
+            .unwrap();
+    let right_u64: SparseVec<u64, f64> =
+        SparseVec::try_from_iter(entries.iter().map(|&(index, value)| (index.into(), value)))
+            .unwrap();
+    let right_usize: SparseArrayVec<usize, f64, 16> =
+        SparseArrayVec::try_from_iter(entries.iter().map(|&(index, value)| (index.into(), value)))
+            .unwrap();
+
+    let results = vec![
+        sum_bits(left_vec.clone(), factor, &right_slice),
+        sum_bits(left_vec.clone(), factor, &right_u16),
+        sum_bits(left_vec.clone(), factor, &right_u32),
+        sum_bits(left_array.clone(), factor, &right_u64),
+        sum_bits(left_array.clone(), factor, &right_usize),
+        sum_bits(left_array, factor, &right_slice),
+    ];
+
+    prop_assert_eq!(results, vec![bits(&expected); 6]);
+
+    let dense_equivalent: DenseVec<f64> = DenseVec::try_from_iter(
+        right_components
+            .into_iter()
+            .map(|component| component.unwrap_or(0.0)),
+    )
+    .unwrap();
+    let mut dense_sum = left_vec;
+    dense_sum.add_scaled_assign(factor, &dense_equivalent);
+
+    prop_assert_eq!(dense_sum.values(), expected);
+}
+
+#[test]
+fn add_scaled_assign_accepts_an_index_one_below_the_dense_length() {
+    let mut left: DenseVec<f64> = DenseVec::try_from_iter([1.0, 2.0, 3.0]).unwrap();
+    let right = SparseSlice::from_canonical_slices(&[2_u8], &[5.0]);
+
+    left.add_scaled_assign(2.0, &right);
+
+    assert_eq!(left.values(), [1.0, 2.0, 13.0]);
+}
+
+#[test]
+fn add_scaled_assign_panics_on_an_unordered_index_beyond_the_dense_length() {
+    let mut left: DenseVec<f64> = DenseVec::try_from_iter([1.0, 2.0]).unwrap();
+    // The last index is within the dense vector, so a check of the last index
+    // does not find the index 3.
+    let right = SparseSlice::from_canonical_slices(&[3_u8, 0], &[5.0, 7.0]);
+
+    let message = panic_message(|| left.add_scaled_assign(2.0, &right));
+
+    assert!(message.contains("beyond the dense length 2"), "{message}");
+}
+
+#[test]
+fn add_scaled_assign_of_an_empty_sparse_vector_changes_nothing() {
+    for components in [&[][..], &[1.0, 2.0]] {
+        let mut left: DenseVec<f64> = DenseVec::try_from_iter(components.iter().copied()).unwrap();
+        let right: SparseVec<u32, f64> = SparseVec::default();
+
+        left.add_scaled_assign(2.0, &right);
+
+        assert_eq!(left.values(), components);
+    }
+}
+
+#[test]
+fn add_scaled_assign_of_a_sparse_vector_changes_only_the_stored_components() {
+    let mut left: DenseVec<f64> = DenseVec::try_from_iter([1.0, 2.0, 3.0]).unwrap();
+    let right = SparseSlice::from_canonical_slices(&[1_u8], &[5.0]);
+
+    // A product of this factor and a zero component is NaN.
+    left.add_scaled_assign(f64::INFINITY, &right);
+
+    assert_eq!(left.values(), [1.0, f64::INFINITY, 3.0]);
 }
