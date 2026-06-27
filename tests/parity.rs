@@ -1,5 +1,6 @@
 use num_traits::{MulAdd, Zero};
 use proptest::prelude::*;
+use test_strategy::proptest;
 
 use vectors::dense::{DenseVec, DenseVecStorage, DenseVector};
 use vectors::sparse::{SparseVec, SparseVector};
@@ -44,95 +45,119 @@ fn sparse_strategy() -> impl Strategy<Value = SparseVec<usize, f64>> {
     })
 }
 
-fn sparse_pair_strategy() -> impl Strategy<Value = (SparseVec<usize, f64>, SparseVec<usize, f64>)> {
-    (sparse_strategy(), sparse_strategy())
-}
-
 // MARK: Parity properties
 
-proptest! {
-    #[test]
-    fn sparse_add_equals_dense_add((a, b) in sparse_pair_strategy()) {
-        let sparse_result = a.clone() + b.clone();
-        let dense_a = to_dense(&a);
-        let dense_b = to_dense(&b);
-        let max_len = dense_a.len().max(dense_b.len());
-        let dense_a = pad_dense(&dense_a, max_len);
-        let dense_b = pad_dense(&dense_b, max_len);
-        let dense_expected = dense_a + &dense_b;
-        let sparse_as_dense = to_dense(&sparse_result);
-        let padded = pad_dense(&sparse_as_dense, max_len);
-        assert_dense_eq(&padded, &dense_expected, 1e-9);
-    }
+#[proptest]
+fn sparse_add_equals_dense_add(
+    #[strategy(sparse_strategy())] a: SparseVec<usize, f64>,
+    #[strategy(sparse_strategy())] b: SparseVec<usize, f64>,
+) {
+    let sparse_result = a.clone() + b.clone();
+    let dense_a = to_dense(&a);
+    let dense_b = to_dense(&b);
+    let max_len = dense_a.len().max(dense_b.len());
+    let dense_a = pad_dense(&dense_a, max_len);
+    let dense_b = pad_dense(&dense_b, max_len);
+    let dense_expected = dense_a + &dense_b;
+    let sparse_as_dense = to_dense(&sparse_result);
+    let padded = pad_dense(&sparse_as_dense, max_len);
+    assert_dense_eq(&padded, &dense_expected, 1e-9);
+}
 
-    #[test]
-    fn sparse_sub_equals_dense_sub((a, b) in sparse_pair_strategy()) {
-        let sparse_result = a.clone() - b.clone();
-        let dense_a = to_dense(&a);
-        let dense_b = to_dense(&b);
-        let max_len = dense_a.len().max(dense_b.len());
-        let dense_a = pad_dense(&dense_a, max_len);
-        let dense_b = pad_dense(&dense_b, max_len);
-        let dense_expected = dense_a - &dense_b;
-        let sparse_as_dense = to_dense(&sparse_result);
-        let padded = pad_dense(&sparse_as_dense, max_len);
-        assert_dense_eq(&padded, &dense_expected, 1e-9);
-    }
+#[proptest]
+fn sparse_sub_equals_dense_sub(
+    #[strategy(sparse_strategy())] a: SparseVec<usize, f64>,
+    #[strategy(sparse_strategy())] b: SparseVec<usize, f64>,
+) {
+    let sparse_result = a.clone() - b.clone();
+    let dense_a = to_dense(&a);
+    let dense_b = to_dense(&b);
+    let max_len = dense_a.len().max(dense_b.len());
+    let dense_a = pad_dense(&dense_a, max_len);
+    let dense_b = pad_dense(&dense_b, max_len);
+    let dense_expected = dense_a - &dense_b;
+    let sparse_as_dense = to_dense(&sparse_result);
+    let padded = pad_dense(&sparse_as_dense, max_len);
+    assert_dense_eq(&padded, &dense_expected, 1e-9);
+}
 
-    #[test]
-    fn sparse_mul_add_equals_dense_mul_add((a, b) in sparse_pair_strategy()) {
-        let scalar = 2.0_f64;
-        let sparse_result = a.clone().mul_add(scalar, &b);
-        let dense_a = to_dense(&a);
-        let dense_b = to_dense(&b);
-        let max_len = dense_a.len().max(dense_b.len());
-        let dense_a = pad_dense(&dense_a, max_len);
-        let dense_b = pad_dense(&dense_b, max_len);
-        let dense_expected = dense_a.mul_add(scalar, &dense_b);
-        let sparse_as_dense = to_dense(&sparse_result);
-        let padded = pad_dense(&sparse_as_dense, max_len);
-        assert_dense_eq(&padded, &dense_expected, 1e-9);
-    }
+#[proptest]
+fn sparse_mul_add_equals_dense_mul_add(
+    #[strategy(sparse_strategy())] a: SparseVec<usize, f64>,
+    #[strategy(sparse_strategy())] b: SparseVec<usize, f64>,
+) {
+    let scalar = 2.0_f64;
+    let sparse_result = a.clone().mul_add(scalar, &b);
+    let dense_a = to_dense(&a);
+    let dense_b = to_dense(&b);
+    let max_len = dense_a.len().max(dense_b.len());
+    let dense_a = pad_dense(&dense_a, max_len);
+    let dense_b = pad_dense(&dense_b, max_len);
+    let dense_expected = dense_a.mul_add(scalar, &dense_b);
+    let sparse_as_dense = to_dense(&sparse_result);
+    let padded = pad_dense(&sparse_as_dense, max_len);
+    assert_dense_eq(&padded, &dense_expected, 1e-9);
+}
 
-    #[test]
-    fn sparse_dot_equals_dense_dot((a, b) in sparse_pair_strategy()) {
-        let sparse_result = a.dot(&b);
-        let dense_a = to_dense(&a);
-        let dense_b = to_dense(&b);
-        let max_len = dense_a.len().max(dense_b.len());
-        let dense_a = pad_dense(&dense_a, max_len);
-        let dense_b = pad_dense(&dense_b, max_len);
-        let dense_expected = dense_a.dot(&dense_b);
-        assert!((sparse_result - dense_expected).abs() < 1e-9,
-            "sparse dot {} != dense dot {}", sparse_result, dense_expected);
-    }
+#[proptest]
+fn sparse_dot_equals_dense_dot(
+    #[strategy(sparse_strategy())] a: SparseVec<usize, f64>,
+    #[strategy(sparse_strategy())] b: SparseVec<usize, f64>,
+) {
+    let sparse_result = a.dot(&b);
+    let dense_a = to_dense(&a);
+    let dense_b = to_dense(&b);
+    let max_len = dense_a.len().max(dense_b.len());
+    let dense_a = pad_dense(&dense_a, max_len);
+    let dense_b = pad_dense(&dense_b, max_len);
+    let dense_expected = dense_a.dot(&dense_b);
+    assert!(
+        (sparse_result - dense_expected).abs() < 1e-9,
+        "sparse dot {} != dense dot {}",
+        sparse_result,
+        dense_expected
+    );
+}
 
-    #[test]
-    fn dense_sparse_squared_distance_equals_dense_dense_squared_distance((a, b) in sparse_pair_strategy()) {
-        let dense_a = to_dense(&a);
-        let dense_b = to_dense(&b);
-        let max_len = dense_a.len().max(dense_b.len());
-        let dense_a = pad_dense(&dense_a, max_len);
-        let dense_b_converted = to_dense(&b);
-        let dense_b_padded = pad_dense(&dense_b_converted, max_len);
-        let dense_dist = dense_a.squared_distance(&dense_b_padded);
-        let cross_dist = dense_a.squared_distance(&b);
-        assert!((dense_dist - cross_dist).abs() < 1e-9,
-            "dense×sparse distance {} != dense×dense distance {}", cross_dist, dense_dist);
-    }
+#[proptest]
+fn dense_sparse_squared_distance_equals_dense_dense_squared_distance(
+    #[strategy(sparse_strategy())] a: SparseVec<usize, f64>,
+    #[strategy(sparse_strategy())] b: SparseVec<usize, f64>,
+) {
+    let dense_a = to_dense(&a);
+    let dense_b = to_dense(&b);
+    let max_len = dense_a.len().max(dense_b.len());
+    let dense_a = pad_dense(&dense_a, max_len);
+    let dense_b_converted = to_dense(&b);
+    let dense_b_padded = pad_dense(&dense_b_converted, max_len);
+    let dense_dist = dense_a.squared_distance(&dense_b_padded);
+    let cross_dist = dense_a.squared_distance(&b);
+    assert!(
+        (dense_dist - cross_dist).abs() < 1e-9,
+        "dense×sparse distance {} != dense×dense distance {}",
+        cross_dist,
+        dense_dist
+    );
+}
 
-    #[test]
-    fn sparse_squared_distance_equals_dense_squared_distance((a, b) in sparse_pair_strategy()) {
-        let sparse_result = a.squared_distance(&b);
-        let dense_a = to_dense(&a);
-        let dense_b = to_dense(&b);
-        let max_len = dense_a.len().max(dense_b.len());
-        let dense_a = pad_dense(&dense_a, max_len);
-        let dense_b = pad_dense(&dense_b, max_len);
-        let dense_expected = dense_a.squared_distance(&dense_b);
-        assert!((sparse_result - dense_expected).abs() < 1e-9,
-            "sparse squared_distance {} != dense squared_distance {}", sparse_result, dense_expected);
-    }
+#[proptest]
+fn sparse_squared_distance_equals_dense_squared_distance(
+    #[strategy(sparse_strategy())] a: SparseVec<usize, f64>,
+    #[strategy(sparse_strategy())] b: SparseVec<usize, f64>,
+) {
+    let sparse_result = a.squared_distance(&b);
+    let dense_a = to_dense(&a);
+    let dense_b = to_dense(&b);
+    let max_len = dense_a.len().max(dense_b.len());
+    let dense_a = pad_dense(&dense_a, max_len);
+    let dense_b = pad_dense(&dense_b, max_len);
+    let dense_expected = dense_a.squared_distance(&dense_b);
+    assert!(
+        (sparse_result - dense_expected).abs() < 1e-9,
+        "sparse squared_distance {} != dense squared_distance {}",
+        sparse_result,
+        dense_expected
+    );
 }
 
 // MARK: Edge-case unit tests
