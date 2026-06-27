@@ -76,7 +76,7 @@ assert_eq!(owned.values(), [3.0, 4.0]);
 
 ## Constructing sparse vectors
 
-A sparse vector holds its entries in strictly increasing order of the indices, and it holds no zero values. Each constructor handles its input differently:
+A sparse vector holds its entries in strictly increasing order of the indices. An owned sparse vector holds no zero values, but a borrowed sparse vector can hold them. The constructors of an owned sparse vector handle their input differently:
 
 - `try_from_iter` expects sorted input with unique indices. It returns an error if an index is out of order or occurs twice. This also applies to an entry with a zero value. It removes the zero values from correct input.
 - `from_iter_lossy` accepts input in any order. It sorts the entries and removes the zero values. If an index occurs more than once, it keeps one of the values, but does not specify which one.
@@ -109,6 +109,40 @@ assert_eq!(v.iter().collect::<Vec<_>>(), [(0, 1.0), (5, 4.0)]);
 let storage = SparseVecStorage::from_canonical_pairs([(0, 1.0), (2, 3.0)]);
 let v: SparseVec<usize, f64> = SparseVec::from(storage);
 assert_eq!(v.iter().collect::<Vec<_>>(), [(0, 1.0), (2, 3.0)]);
+```
+
+## Borrowed sparse vectors
+
+`SparseSlice` borrows a slice of indices and a slice of values. It gives read access only, and it does not need the feature `alloc`. The arithmetic operators do not accept it.
+
+- `SparseSlice::try_from_slices` checks the input. It returns an error if the slices have different lengths, or if the indices are not strictly increasing.
+- `SparseSlice::from_canonical_slices` trusts the caller to give strictly increasing indices, and it panics if the lengths are different. It is a `const fn`, so a `static` item can contain the vector. An incorrect order gives incorrect results.
+
+A `SparseSlice` can contain stored zeros, and `len` includes them.
+
+`dot` accepts a `SparseSlice` with another `SparseSlice`, or with a dense vector in either order. `squared_distance` and `distance` accept two `SparseSlice` vectors, or a dense vector and then a `SparseSlice`.
+
+```rust
+use vectors::dense::DenseSlice;
+use vectors::sparse::{SparseSlice, SparseSliceStorageError};
+use vectors::{Distance, Dot};
+
+static WEIGHTS: DenseSlice<'static, f32> = DenseSlice::from_slice(&[0.5, -1.0, 2.0]);
+static FEATURES: SparseSlice<'static, u16, f32> =
+    SparseSlice::from_canonical_slices(&[0, 2], &[1.0, 3.0]);
+
+assert!((FEATURES.dot(&WEIGHTS) - 6.5).abs() < 1e-6);
+assert!((WEIGHTS.squared_distance(&FEATURES) - 2.25).abs() < 1e-6);
+
+// The checked constructor finds an index that is out of order
+let indices: [u16; 3] = [2, 7, 4];
+let values: [f32; 3] = [1.0, 2.0, 3.0];
+let error = SparseSlice::try_from_slices(&indices, &values).unwrap_err();
+assert_eq!(error, SparseSliceStorageError::UnsortedIndices { position: 2 });
+
+// A part of a buffer can be a vector
+let first = SparseSlice::try_from_slices(&indices[..2], &values[..2]).unwrap();
+assert!((first.dot(&FEATURES) - 3.0).abs() < 1e-6);
 ```
 
 ## Custom index types
