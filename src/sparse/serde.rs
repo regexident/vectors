@@ -1,24 +1,21 @@
-#[cfg(feature = "alloc")]
 use core::fmt;
-#[cfg(feature = "alloc")]
 use core::marker::PhantomData;
 
-use serde::de::{self, Deserialize, Deserializer};
-#[cfg(feature = "alloc")]
-use serde::de::{SeqAccess, Visitor};
+use arrayvec::ArrayVec;
+use serde::de::{self, Deserialize, Deserializer, SeqAccess, Visitor};
 use serde::ser::SerializeStruct;
 use serde::{Serialize, Serializer};
 
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
 
-#[cfg(feature = "alloc")]
 use crate::TryFromIterator;
 #[cfg(feature = "alloc")]
-use crate::sparse::SparseSliceStorageError;
-#[cfg(feature = "alloc")]
 use crate::sparse::SparseVecStorage;
-use crate::sparse::{GenericSparseVec, SparseStorage};
+use crate::sparse::{
+    GenericSparseVec, SparseArrayVecStorage, SparseArrayVecStorageError, SparseSliceStorageError,
+    SparseStorage,
+};
 
 // MARK: Serialize
 
@@ -64,11 +61,15 @@ where
 /// sequences must have the same length, and the indices must be strictly
 /// increasing. These checks include the entries with a zero value. The
 /// deserializer removes the entries with a zero value, as
-/// [`TryFromIterator`] does.
+/// [`TryFromIterator`] does. A storage with a fixed
+/// capacity returns an error if the input has more entries than the capacity,
+/// also when some of the entries have a zero value: the input is not stored
+/// in the vector before the check, so the zeros count toward the capacity.
 ///
-/// The deserializer reads the sequences one element at a time. It never asks
-/// for memory for more elements than it has received, so a number of elements
-/// that the input states does not cause a reservation of memory.
+/// The deserializer reads the sequences one element at a time into buffers
+/// of the storage `S`. It never asks for memory for more elements than it has
+/// received, so a number of elements that the input states does not cause a
+/// reservation of memory.
 impl<'de, Idx, T, S> Deserialize<'de> for GenericSparseVec<Idx, T, S>
 where
     S: FromSparseFields<'de, Index = Idx, Value = T>,
@@ -97,7 +98,9 @@ struct SparseFields<Indices, Values> {
 
 /// Creates a sparse storage from the two fields of the serialized form.
 ///
-/// The containers of the fields depend on the storage.
+/// The containers of the fields depend on the storage. A storage with a fixed
+/// capacity reads the sequences into [`ArrayVec`] buffers, so it never holds
+/// more entries than the capacity, also while it reads the input.
 ///
 /// This trait is not part of the public API.
 pub trait FromSparseFields<'de>: Sized {
@@ -115,14 +118,14 @@ pub trait FromSparseFields<'de>: Sized {
     /// # Errors
     ///
     /// Returns an error if the fields have different lengths, or if the
-    /// indices are not strictly increasing.
+    /// indices are not strictly increasing. A storage with a fixed capacity
+    /// also returns an error if the input has more entries than the capacity.
     fn from_fields<Error>(indices: Self::Indices, values: Self::Values) -> Result<Self, Error>
     where
         Error: de::Error;
 }
 
 /// Checks that the two fields of the serialized form have the same length.
-#[cfg(feature = "alloc")]
 fn check_lengths<Error>(indices: usize, values: usize) -> Result<(), Error>
 where
     Error: de::Error,
@@ -149,6 +152,29 @@ where
     type Values = Unbounded<T>;
 
     fn from_fields<Error>(indices: Unbounded<Idx>, values: Unbounded<T>) -> Result<Self, Error>
+    where
+        Error: de::Error,
+    {
+        check_lengths(indices.items.len(), values.items.len())?;
+
+        Self::try_from_iter(indices.items.into_iter().zip(values.items)).map_err(Error::custom)
+    }
+}
+
+impl<'de, Idx, T, const N: usize> FromSparseFields<'de> for SparseArrayVecStorage<Idx, T, N>
+where
+    Idx: Deserialize<'de> + Ord + Copy + fmt::Display,
+    T: Deserialize<'de> + num_traits::Zero,
+{
+    type Index = Idx;
+    type Value = T;
+    type Indices = Bounded<Idx, Idx, N>;
+    type Values = Bounded<T, Idx, N>;
+
+    fn from_fields<Error>(
+        indices: Bounded<Idx, Idx, N>,
+        values: Bounded<T, Idx, N>,
+    ) -> Result<Self, Error>
     where
         Error: de::Error,
     {
@@ -207,5 +233,66 @@ where
         }
 
         Ok(Unbounded { items })
+    }
+}
+
+/// A sequence that holds at most `N` items.
+///
+/// The deserializer reads one item at a time into an [`ArrayVec`]. It returns
+/// an error when the next item does not fit, and it does not read the items
+/// after that item. Thus the input never makes the buffer hold more items
+/// than `N`. The parameter `Idx` is the index type of the vector, which the
+/// error value `SparseArrayVecStorageError` needs.
+pub struct Bounded<Item, Idx, const N: usize> {
+    items: ArrayVec<Item, N>,
+    _index: PhantomData<fn() -> Idx>,
+}
+
+impl<'de, Item, Idx, const N: usize> Deserialize<'de> for Bounded<Item, Idx, N>
+where
+    Item: Deserialize<'de>,
+    Idx: fmt::Display,
+{
+    fn deserialize<De>(deserializer: De) -> Result<Self, De::Error>
+    where
+        De: Deserializer<'de>,
+    {
+        deserializer.deserialize_seq(BoundedVisitor(PhantomData))
+    }
+}
+
+struct BoundedVisitor<Item, Idx, const N: usize>(PhantomData<fn() -> (Item, Idx)>);
+
+impl<'de, Item, Idx, const N: usize> Visitor<'de> for BoundedVisitor<Item, Idx, N>
+where
+    Item: Deserialize<'de>,
+    Idx: fmt::Display,
+{
+    type Value = Bounded<Item, Idx, N>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        write!(formatter, "a sequence of at most {N} items")
+    }
+
+    fn visit_seq<Access>(self, mut access: Access) -> Result<Self::Value, Access::Error>
+    where
+        Access: SeqAccess<'de>,
+    {
+        let mut items = ArrayVec::<Item, N>::new();
+
+        while let Some(item) = access.next_element::<Item>()? {
+            if items.is_full() {
+                return Err(de::Error::custom(
+                    SparseArrayVecStorageError::<Idx>::StorageExceeded { excess: 1 },
+                ));
+            }
+
+            items.push(item);
+        }
+
+        Ok(Bounded {
+            items,
+            _index: PhantomData,
+        })
     }
 }
