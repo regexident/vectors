@@ -83,6 +83,21 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo clippy --workspace --all-targets --all-features --tests --examples --benches -- -D warnings
 
+  doc:
+    name: Documentation
+    runs-on: ubuntu-latest
+    env:
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: stable
+      - name: Run `cargo doc …` with all features
+        run: cargo doc --no-deps --all-features
+      - name: Run `cargo doc …` without `std`
+        run: cargo doc --no-deps --no-default-features --features alloc
+
   miri:
     name: Miri
     runs-on: ubuntu-latest

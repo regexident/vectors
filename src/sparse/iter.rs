@@ -58,7 +58,7 @@ where
 // MARK: Vec Storage
 
 /// An owning iterator over a sparse vector's `(index, value)` pairs,
-/// backed by parallel [`Vec`] into-iterators.
+/// backed by parallel [`Vec`](alloc::vec::Vec) into-iterators.
 #[cfg(feature = "alloc")]
 pub struct SparseVecIntoIter<Idx, T> {
     inner: Zip<VecIntoIter<Idx>, VecIntoIter<T>>,
