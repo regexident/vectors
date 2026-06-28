@@ -10,8 +10,60 @@ use proptest::prop_assert_eq;
 use test_strategy::proptest;
 
 use vectors::dense::DenseVec;
-use vectors::sparse::SparseVec;
+use vectors::sparse::{GenericSparseVec, SparseStorage, SparseVec};
 use vectors::{Dot, Index, TryFromIterator};
+
+/// A custom storage whose two slices can have different lengths.
+struct UncheckedStorage(&'static [u8], &'static [f64]);
+
+impl SparseStorage<u8, f64> for UncheckedStorage {
+    type Iter<'a> = std::iter::Empty<(u8, f64)>;
+    type IntoIter = std::iter::Empty<(u8, f64)>;
+
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn indices(&self) -> &[u8] {
+        self.0
+    }
+
+    fn values(&self) -> &[f64] {
+        self.1
+    }
+
+    fn iter<'a>(&'a self) -> Self::Iter<'a> {
+        std::iter::empty()
+    }
+
+    fn into_iter(self) -> Self::IntoIter {
+        std::iter::empty()
+    }
+}
+
+#[test]
+#[should_panic(expected = "parallel slice length mismatch")]
+fn dot_panics_on_different_numbers_of_indices_and_values() {
+    let dense: DenseVec<f64> = DenseVec::try_from_iter([1.0, 2.0]).unwrap();
+    let sparse: GenericSparseVec<u8, f64, UncheckedStorage> =
+        UncheckedStorage(&[0, 1], &[5.0]).into();
+
+    let _ = dense.dot(&sparse);
+}
+
+#[test]
+#[should_panic(expected = "parallel slice length mismatch")]
+fn dot_panics_on_different_numbers_of_indices_and_values_of_the_sparse_left_operand() {
+    let dense: DenseVec<f64> = DenseVec::try_from_iter([1.0, 2.0]).unwrap();
+    let sparse: GenericSparseVec<u8, f64, UncheckedStorage> =
+        UncheckedStorage(&[0], &[5.0, 7.0]).into();
+
+    let _ = sparse.dot(&dense);
+}
 
 #[test]
 fn dot_accepts_a_dense_vector_longer_than_the_range_of_the_index_type() {

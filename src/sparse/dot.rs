@@ -48,6 +48,11 @@ where
     ///
     /// The time depends on the number of stored entries of `self`, not on the
     /// length of `rhs`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the storage of `self` gives different numbers of indices and
+    /// values.
     fn dot(&self, rhs: &GenericDenseVec<T, S2>) -> Self::Output {
         dot_mixed(rhs.values(), self.indices(), self.values())
     }
