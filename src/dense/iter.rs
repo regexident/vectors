@@ -106,7 +106,7 @@ where
 // MARK: Vec Storage
 
 /// An owning iterator over a dense vector's components and their
-/// implicit indices, backed by a [`Vec`].
+/// implicit indices, backed by a [`Vec`](alloc::vec::Vec).
 #[cfg(feature = "alloc")]
 pub struct DenseVecIntoIter<Idx, T> {
     inner: Indexed<Idx, VecIntoIter<T>>,
@@ -117,7 +117,7 @@ impl<Idx, T> DenseVecIntoIter<Idx, T>
 where
     Idx: Index,
 {
-    /// Creates a new `DenseVecIntoIter` from a [`Vec`] `VecIntoIter`.
+    /// Creates a new `DenseVecIntoIter` from a [`Vec`](alloc::vec::Vec) `VecIntoIter`.
     pub fn new(inner: VecIntoIter<T>) -> Self {
         Self {
             inner: Indexed::from(inner),

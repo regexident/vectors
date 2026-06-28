@@ -63,11 +63,11 @@ pub trait DenseStorageMut<T>: DenseStorage<T> {
 
 // MARK: Vec Storage
 
-/// Errors that can arise from a [`DenseVecStorage`].
+/// Errors that can arise from a `DenseVecStorage`.
 ///
-/// This enum is empty because construction from a [`Vec`] is always
+/// This enum is empty because construction from a `Vec` is always
 /// infallible (unlike fixed-capacity storage). It exists so that
-/// [`DenseVecStorage`] satisfies [`TryFromIterator`].
+/// `DenseVecStorage` satisfies [`TryFromIterator`].
 #[derive(Debug, Error)]
 pub enum DenseVecStorageError {}
 
