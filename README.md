@@ -230,6 +230,18 @@ let v: SparseArrayVec<usize, f64, 2> =
 assert_eq!(v.iter().collect::<Vec<_>>(), [(5, 4.0)]);
 ```
 
+## Serialization
+
+The optional feature `serde` makes each vector implement `serde::Serialize`, and each owned vector implement `serde::Deserialize`. The feature is not on by default, and it does not need `std`. It does not need `alloc` for the types with a fixed capacity.
+
+A dense vector serializes as a sequence of its values. A sparse vector serializes as a structure with the fields `indices` and `values`, which are sequences of equal length. The form does not depend on the storage, so a `SparseSlice` gives the same serialized form as a `SparseVec` with the same stored entries. A change to this form is a breaking change.
+
+A sparse vector with the entries `(1, 0.5)` and `(4, -2.0)` has this form in JSON:
+
+```json
+{"indices":[1,4],"values":[0.5,-2.0]}
+```
+
 ## Feature flags
 
 | Feature | Default           | Description |
