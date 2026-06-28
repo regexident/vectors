@@ -21,22 +21,72 @@ use vectors::dense::{DenseArrayVec, DenseSlice, DenseVector};
 use vectors::sparse::{SparseSlice, SparseVector, dot_gallop, inner_join};
 use vectors::{AddScaledAssign, Distance, Dot, TryFromIterator};
 
+/// A value that carries the index of its entry and the number of pairs.
+///
+/// `Mul` checks that both sides have the same index, so `dot_gallop` must pair
+/// only equal indices. `Add` sums the counts of the pairs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct IndexPair {
+    index: u8,
+    count: usize,
+}
+
+impl std::ops::Add for IndexPair {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            index: self.index,
+            count: self.count + other.count,
+        }
+    }
+}
+
+impl std::ops::Mul for IndexPair {
+    type Output = Self;
+
+    fn mul(self, other: Self) -> Self {
+        assert_eq!(
+            self.index, other.index,
+            "dot_gallop pairs indices {} and {}",
+            self.index, other.index
+        );
+
+        Self {
+            index: self.index,
+            count: 1,
+        }
+    }
+}
+
+impl num_traits::Zero for IndexPair {
+    fn zero() -> Self {
+        Self { index: 0, count: 0 }
+    }
+
+    fn is_zero(&self) -> bool {
+        self.count == 0
+    }
+}
+
 #[proptest]
 fn dot_gallop_with_unordered_indices_pairs_only_equal_indices(
     #[strategy(vec(0_u8..40, 0..8))] short: Vec<u8>,
     #[strategy(vec(0_u8..32, 0..64))] long: Vec<u8>,
 ) {
     for (small, large) in [(&short, &long), (&long, &short)] {
-        // Each value is 1, so the result is the number of pairs.
-        let pairs = dot_gallop(
-            small,
-            &vec![1_usize; small.len()],
-            large,
-            &vec![1_usize; large.len()],
-        );
+        // Each value carries its index. `Mul` panics if `dot_gallop` pairs
+        // indices that are not equal.
+        let small_values: Vec<IndexPair> = small
+            .iter()
+            .map(|&index| IndexPair { index, count: 1 })
+            .collect();
+        let large_values: Vec<IndexPair> = large
+            .iter()
+            .map(|&index| IndexPair { index, count: 1 })
+            .collect();
 
-        let limit = small.iter().filter(|index| large.contains(index)).count();
-        assert!(pairs <= limit, "{pairs} pairs, but the limit is {limit}");
+        let _ = dot_gallop(small, &small_values, large, &large_values);
     }
 }
 
