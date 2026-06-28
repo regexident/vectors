@@ -1,5 +1,7 @@
 use core::cmp::Ordering;
 
+use crate::common::PARALLEL_SLICE_LENGTH_MISMATCH;
+
 use super::galloping_seek;
 
 /// The result of a join between entries at matching positions.
@@ -186,6 +188,11 @@ where
 ///
 /// Iterates the smaller of the two inputs element-by-element while the
 /// larger side is searched with exponential (galloping) probes.
+///
+/// # Panics
+///
+/// Panics if `left_i` and `left_v` have different lengths, or if `right_i`
+/// and `right_v` have different lengths.
 #[must_use]
 pub fn inner_join<'a, T, Idx, F>(
     left_i: &'a [Idx],
@@ -198,11 +205,15 @@ where
     T: 'a,
     Idx: 'a + Ord + Copy,
 {
-    assert_eq!(left_i.len(), left_v.len(), "parallel slice length mismatch");
-    assert_eq!(
-        right_i.len(),
-        right_v.len(),
-        "parallel slice length mismatch"
+    assert!(
+        left_i.len() == left_v.len(),
+        "{}",
+        PARALLEL_SLICE_LENGTH_MISMATCH
+    );
+    assert!(
+        right_i.len() == right_v.len(),
+        "{}",
+        PARALLEL_SLICE_LENGTH_MISMATCH
     );
 
     if left_i.len() <= right_i.len() {

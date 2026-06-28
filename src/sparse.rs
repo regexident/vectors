@@ -248,7 +248,11 @@ impl<Idx, T, S> GenericSparseVec<Idx, T, S>
 where
     S: SparseStorage<Idx, T>,
 {
-    /// The number of components in `self`.
+    /// The number of stored entries in `self`.
+    ///
+    /// This is not the number of components of the vector, because the
+    /// components without an entry are zero. A `SparseSlice` can contain
+    /// stored zeros, and `len` includes them.
     #[inline]
     pub fn len(&self) -> usize {
         self.storage.len()
@@ -277,6 +281,11 @@ where
     /// let query: SparseArrayVec<u16, f32, 2> = SparseArrayVec::try_from_iter([(4, 0.5)]).unwrap();
     /// assert!((query.as_slice().dot(&WEIGHTS) - 1.5).abs() < 1e-6);
     /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if the storage of `self` gives different numbers of indices and
+    /// values.
     pub fn as_slice(&self) -> SparseSlice<'_, Idx, T> {
         SparseSlice::from_canonical_slices(self.storage.indices(), self.storage.values())
     }
@@ -497,12 +506,12 @@ mod tests {
         let slice =
             |indices, values| SparseSlice::<u8, i32>::from_canonical_slices(indices, values);
         let entries = slice(&[1, 4], &[5, 7]);
-        let same_entries_in_other_memory = slice(&[1, 4, 9], &[5, 7, 0]);
+        let with_extra_stored_zero = slice(&[1, 4, 9], &[5, 7, 0]);
 
         assert!(equal(&entries, &slice(&[1, 4], &[5, 7])));
         assert!(!equal(&entries, &slice(&[1, 3], &[5, 7])));
         assert!(!equal(&entries, &slice(&[1, 4], &[5, 8])));
-        assert!(!equal(&entries, &same_entries_in_other_memory));
+        assert!(!equal(&entries, &with_extra_stored_zero));
     }
 
     #[test]
@@ -553,6 +562,44 @@ mod tests {
             error,
             SparseSliceStorageError::LengthMismatch {
                 indices: 0,
+                values: 2
+            }
+        );
+    }
+
+    #[test]
+    fn try_from_slices_reports_the_lengths_before_an_order_error() {
+        let error = SparseSlice::<u8, f64>::try_from_slices(&[5, 3, 7], &[1.0, 2.0]).unwrap_err();
+        assert_eq!(
+            error,
+            SparseSliceStorageError::LengthMismatch {
+                indices: 3,
+                values: 2
+            }
+        );
+
+        let error = SparseSlice::<u8, f64>::try_from_slices(&[3, 3], &[1.0, 2.0, 3.0]).unwrap_err();
+        assert_eq!(
+            error,
+            SparseSliceStorageError::LengthMismatch {
+                indices: 2,
+                values: 3
+            }
+        );
+    }
+
+    #[test]
+    fn slice_error_is_cloned_and_compared() {
+        let error = SparseSliceStorageError::LengthMismatch {
+            indices: 3,
+            values: 1,
+        };
+
+        assert_eq!(error.clone(), error);
+        assert_ne!(
+            error,
+            SparseSliceStorageError::LengthMismatch {
+                indices: 3,
                 values: 2
             }
         );

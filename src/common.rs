@@ -4,6 +4,11 @@ use num_traits::Zero;
 
 use crate::Index;
 
+/// The panic message of a slice pair with different lengths, for example the
+/// indices and the values of a sparse storage.
+pub(crate) const PARALLEL_SLICE_LENGTH_MISMATCH: &str =
+    "parallel slice length mismatch. Give one value for each index.";
+
 /// Compute the dot product of a dense slice with a sparse vector's
 /// index/value slices.
 ///
@@ -19,11 +24,10 @@ where
     T: Copy + Add<Output = T> + Mul<Output = T> + Zero,
     Idx: Index,
 {
-    assert_eq!(
-        sparse_i.len(),
-        sparse_v.len(),
-        "parallel slice length mismatch. \
-         Give one value for each index."
+    assert!(
+        sparse_i.len() == sparse_v.len(),
+        "{}",
+        PARALLEL_SLICE_LENGTH_MISMATCH
     );
 
     sparse_i
@@ -57,11 +61,10 @@ where
     T: Copy + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Zero,
     Idx: Index,
 {
-    assert_eq!(
-        sparse_i.len(),
-        sparse_v.len(),
-        "parallel slice length mismatch. \
-         Give one value for each index."
+    assert!(
+        sparse_i.len() == sparse_v.len(),
+        "{}",
+        PARALLEL_SLICE_LENGTH_MISMATCH
     );
 
     let mut entries = sparse_i.iter().zip(sparse_v).peekable();
