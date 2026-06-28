@@ -17,22 +17,22 @@ pub(crate) const PARALLEL_SLICE_LENGTH_MISMATCH: &str =
 ///
 /// # Panics
 ///
-/// Panics if `sparse_i` and `sparse_v` have different lengths.
+/// Panics if `sparse_indices` and `sparse_values` have different lengths.
 #[must_use]
-pub(crate) fn dot_mixed<T, Idx>(dense: &[T], sparse_i: &[Idx], sparse_v: &[T]) -> T
+pub(crate) fn dot_mixed<T, Idx>(dense: &[T], sparse_indices: &[Idx], sparse_values: &[T]) -> T
 where
     T: Copy + Add<Output = T> + Mul<Output = T> + Zero,
     Idx: Index,
 {
     assert!(
-        sparse_i.len() == sparse_v.len(),
+        sparse_indices.len() == sparse_values.len(),
         "{}",
         PARALLEL_SLICE_LENGTH_MISMATCH
     );
 
-    sparse_i
+    sparse_indices
         .iter()
-        .zip(sparse_v)
+        .zip(sparse_values)
         .fold(T::zero(), |sum, (index, value)| {
             // The indices of a borrowed vector can be in any order, so each
             // access to the dense slice is checked.
@@ -54,20 +54,24 @@ where
 ///
 /// # Panics
 ///
-/// Panics if `sparse_i` and `sparse_v` have different lengths.
+/// Panics if `sparse_indices` and `sparse_values` have different lengths.
 #[must_use]
-pub(crate) fn squared_distance_mixed<T, Idx>(dense: &[T], sparse_i: &[Idx], sparse_v: &[T]) -> T
+pub(crate) fn squared_distance_mixed<T, Idx>(
+    dense: &[T],
+    sparse_indices: &[Idx],
+    sparse_values: &[T],
+) -> T
 where
     T: Copy + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Zero,
     Idx: Index,
 {
     assert!(
-        sparse_i.len() == sparse_v.len(),
+        sparse_indices.len() == sparse_values.len(),
         "{}",
         PARALLEL_SLICE_LENGTH_MISMATCH
     );
 
-    let mut entries = sparse_i.iter().zip(sparse_v).peekable();
+    let mut entries = sparse_indices.iter().zip(sparse_values).peekable();
 
     let dense_sum = dense
         .iter()
