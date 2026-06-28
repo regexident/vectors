@@ -304,6 +304,35 @@ fn sparse_array_vec_errors_on_deserialization_with_too_many_entries() {
 }
 
 #[test]
+fn sparse_array_vec_reports_exceeded_capacity_before_an_order_error() {
+    // Three entries do not fit in a capacity of 2, and the index 1 is out of
+    // order. The deserializer reads the three indices into the bounded
+    // buffer before it checks the order, so the capacity error wins.
+    let text = r#"{"indices":[4,1,2],"values":[0.5,-2.0,1.0]}"#;
+
+    let error = serde_json::from_str::<SparseArrayVec<u16, f64, 2>>(text).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .starts_with("storage capacity exceeded by 1"),
+        "{error}"
+    );
+
+    let bytes = postcard::to_allocvec(&(vec![4_u16, 1, 2], vec![0.5_f64, -2.0, 1.0])).unwrap();
+    let error = postcard::from_bytes::<SparseArrayVec<u16, f64, 2>>(&bytes).unwrap_err();
+    assert_eq!(error, postcard::Error::SerdeDeCustom);
+
+    // With a capacity that holds every entry, the order error wins.
+    let error = serde_json::from_str::<SparseArrayVec<u16, f64, 3>>(text).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .starts_with("unsorted sparse-vector keys at index 1"),
+        "{error}"
+    );
+}
+
+#[test]
 fn sparse_array_vec_counts_stored_zeros_toward_the_capacity() {
     let text = r#"{"indices":[1,2,4],"values":[0.0,1.0,-2.0]}"#;
 
@@ -350,7 +379,7 @@ fn canonical_sparse_vector_survives_json_and_postcard(
 
 #[proptest]
 fn arbitrary_bytes_never_panic_during_sparse_deserialization(
-    #[strategy(proptest::collection::vec(any::<u8>(), 0..128))] bytes: Vec<u8>,
+    #[strategy(proptest::collection::vec(any::<u8>(), 0..1024))] bytes: Vec<u8>,
 ) {
     let json = String::from_utf8_lossy(&bytes);
 
