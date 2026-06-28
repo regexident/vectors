@@ -135,6 +135,17 @@ where
     /// Copies the components of `self` into a new [`DenseVec`].
     ///
     /// This method requires the feature `alloc`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vectors::dense::{DenseSlice, DenseVector};
+    ///
+    /// let slice = DenseSlice::from_slice(&[0.5, -1.0, 2.0]);
+    /// let owned = slice.to_vec();
+    ///
+    /// assert_eq!(owned.values(), [0.5, -1.0, 2.0]);
+    /// ```
     pub fn to_vec(self) -> DenseVec<T> {
         DenseVec::from(DenseVecStorage::from(self.storage.values().to_vec()))
     }
@@ -197,6 +208,18 @@ where
     /// Borrows the components of `self` as a [`DenseSlice`].
     ///
     /// This method does not copy data.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vectors::dense::{DenseVec, DenseVector};
+    /// use vectors::TryFromIterator;
+    ///
+    /// let vector: DenseVec<f64> = DenseVec::try_from_iter([0.5, -1.0, 2.0]).unwrap();
+    /// let slice = vector.as_slice();
+    ///
+    /// assert_eq!(slice.values(), [0.5, -1.0, 2.0]);
+    /// ```
     pub fn as_slice(&self) -> DenseSlice<'_, T> {
         DenseSlice::from_slice(self.storage.values())
     }
@@ -308,7 +331,8 @@ mod tests {
     fn static_slice_gives_products_with_another_slice() {
         let query = [1.0, 3.0, 4.0];
         let query = DenseSlice::from_slice(&query);
-        // A binding by value moves out of the `static`, so the vector is `Copy`.
+        // The vector is `Copy`, so this binding by value moves out of the
+        // `static` without an error.
         let weights = WEIGHTS;
 
         assert_eq!(weights.dot(&query), 5.5);
