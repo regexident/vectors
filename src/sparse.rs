@@ -6,9 +6,10 @@
 //! [`SparseSlice`] can contain them.
 //!
 //! The storage uses a SoA (Struct-of-Arrays) layout: `indices: SI` and
-//! `values: SV`. The generic `SparseVector<Idx, T, S>` is parameterized by
-//! the index type `Idx`, the value type `T`, and the backing storages `SI`
-//! (indices) and `SV` (values).
+//! `values: SV`. The generic [`GenericSparseVec<Idx, T, S>`](GenericSparseVec)
+//! is parameterized by the index type `Idx`, the value type `T`, and the
+//! backing storage `S`. The trait [`SparseVector`] gives read access to a
+//! sparse vector.
 //!
 //! ## Type aliases
 //!
