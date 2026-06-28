@@ -242,6 +242,8 @@ A sparse vector with the entries `(1, 0.5)` and `(4, -2.0)` has this form in JSO
 {"indices":[1,4],"values":[0.5,-2.0]}
 ```
 
+A serialized `SparseSlice` can be read as a `SparseVec`, and a `SparseVec` implements `serde::Deserialize`. The deserializer checks the input. It returns an error if the lengths are different, if the indices are not strictly increasing, or if an index occurs twice. An entry with a zero value can cause the last two errors. The deserializer removes the entries with a zero value. A format without field names, such as `postcard`, is accepted, and the fields of a structure can come in any order.
+
 ## Feature flags
 
 | Feature | Default           | Description |
