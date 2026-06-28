@@ -75,7 +75,7 @@ where
 /// This trait exists because a sequence gives its values one at a time, and
 /// a storage with a fixed capacity must stop at the first value that does
 /// not fit. It is not part of the public API.
-pub trait FromSequence<'de>: Sized {
+pub(crate) trait FromSequence<'de>: Sized {
     /// The value type of the sequence.
     type Value: Deserialize<'de>;
 

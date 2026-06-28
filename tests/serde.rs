@@ -76,7 +76,7 @@ fn dense_vec_does_not_read_as_array_vec_with_less_capacity() {
 
 #[proptest]
 fn arbitrary_bytes_never_panic_during_deserialization(
-    #[strategy(proptest::collection::vec(any::<u8>(), 0..128))] bytes: Vec<u8>,
+    #[strategy(proptest::collection::vec(any::<u8>(), 0..1024))] bytes: Vec<u8>,
 ) {
     let json = String::from_utf8_lossy(&bytes);
 

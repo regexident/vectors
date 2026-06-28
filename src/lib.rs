@@ -11,7 +11,7 @@
 //! | `std`   | yes     | Enables the standard library. Without this the crate is `no_std`. |
 //! | `alloc` | yes (via `std`) | Enables `Vec`-backed types (`DenseVec`, `SparseVec`). Disable for pure `no_std`. |
 //! | `libm`  | no      | Uses `libm` to provide `Real::sqrt` under `no_std` (for `Distance::distance`). |
-//! | `serde` | no      | Enables serialization of vectors through the crate `serde`. See the section "Serialized form" of [`dense`] for the form of a dense vector. |
+//! | `serde` | no      | Enables serialization of vectors through the crate `serde`. See the section "Serialized form" of [`dense`] for a dense vector, and of [`sparse`] for a sparse vector. |
 
 #![cfg_attr(not(feature = "std"), no_std)]
 #![warn(missing_docs)]

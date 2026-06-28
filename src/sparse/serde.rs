@@ -2,9 +2,9 @@ use core::fmt;
 use core::marker::PhantomData;
 
 use arrayvec::ArrayVec;
-use serde::de::{self, Deserialize, Deserializer, SeqAccess, Visitor};
+use serde::de::{self, Deserializer, SeqAccess, Visitor};
 use serde::ser::SerializeStruct;
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
@@ -89,7 +89,7 @@ where
 /// The derived implementation accepts a structure with field names and a
 /// sequence of the two fields. It reads the fields in any order and returns
 /// an error for a missing field.
-#[derive(serde::Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename = "SparseVec")]
 struct SparseFields<Indices, Values> {
     indices: Indices,
@@ -103,7 +103,7 @@ struct SparseFields<Indices, Values> {
 /// more entries than the capacity, also while it reads the input.
 ///
 /// This trait is not part of the public API.
-pub trait FromSparseFields<'de>: Sized {
+pub(crate) trait FromSparseFields<'de>: Sized {
     /// The index type of the sparse vector.
     type Index: Deserialize<'de>;
     /// The value type of the sparse vector.
@@ -191,7 +191,7 @@ where
 /// memory of the vector grows with the items that the input actually
 /// contains.
 #[cfg(feature = "alloc")]
-pub struct Unbounded<Item> {
+pub(crate) struct Unbounded<Item> {
     items: Vec<Item>,
 }
 
@@ -243,7 +243,7 @@ where
 /// after that item. Thus the input never makes the buffer hold more items
 /// than `N`. The parameter `Idx` is the index type of the vector, which the
 /// error value `SparseArrayVecStorageError` needs.
-pub struct Bounded<Item, Idx, const N: usize> {
+pub(crate) struct Bounded<Item, Idx, const N: usize> {
     items: ArrayVec<Item, N>,
     _index: PhantomData<fn() -> Idx>,
 }
