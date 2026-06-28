@@ -26,6 +26,19 @@
 //! `SparseSlice` gives the same serialized form as any other storage with the
 //! same stored entries.
 //!
+//! A `SparseVec` and a `SparseArrayVec` implement `serde::Deserialize`. A
+//! `SparseSlice` does not, because a borrowed vector cannot own the data of
+//! the input. A serialized `SparseSlice` can be read as a `SparseVec`.
+//!
+//! The deserializer checks the input. It returns an error if the lengths are
+//! different, or if the indices are not strictly increasing. These checks
+//! include the entries with a zero value. The deserializer removes the
+//! entries with a zero value, as `TryFromIterator` does. For a
+//! `SparseArrayVec` with the capacity `N`, all entries of the input count
+//! toward `N`, including the entries with a zero value. A format without
+//! field names, such as `postcard`, is accepted, and the fields of a
+//! structure can come in any order.
+//!
 //! A change to this form is a breaking change.
 
 use std::fmt;
