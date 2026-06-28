@@ -16,8 +16,8 @@ where
     /// This method does not allocate memory, and it does not need the feature
     /// `alloc`.
     ///
-    /// A `factor` of zero is not a special case. Thus a NaN or infinite
-    /// component of `rhs` gives a NaN component in `self`.
+    /// A `factor` of zero is not a special case. Thus, if `factor` is zero, a
+    /// NaN or infinite component of `rhs` gives a NaN component in `self`.
     ///
     /// # Panics
     ///
@@ -26,7 +26,12 @@ where
     fn add_scaled_assign(&mut self, factor: T, rhs: &GenericDenseVec<T, S2>) {
         let lhs_slice = self.storage.values_mut();
         let rhs_slice = rhs.storage.values();
-        assert_eq!(lhs_slice.len(), rhs_slice.len(), "dimension mismatch");
+        assert_eq!(
+            lhs_slice.len(),
+            rhs_slice.len(),
+            "dimension mismatch. Give `self` and `rhs` the same number of \
+             components, for example with `DenseVec::resize`."
+        );
 
         for (lhs, rhs) in lhs_slice.iter_mut().zip(rhs_slice) {
             *lhs = *lhs + factor * *rhs;
@@ -57,7 +62,8 @@ where
     /// Panics if an index of `rhs` is at or beyond the length of `self`, because
     /// the value of this entry has no component. If `rhs` is canonical, `self`
     /// does not change in this case. To accept such an index, make `self` longer
-    /// before the call, for example with `DenseVec::resize`.
+    /// before the call, for example with `DenseVec::resize`; a `DenseArrayVec`
+    /// has a fixed capacity.
     ///
     /// The indices of a borrowed vector can be in an incorrect order. Then this
     /// method can change some components before it panics.
@@ -106,7 +112,8 @@ where
         .unwrap_or_else(|| {
             panic!(
                 "a sparse index is at or beyond the dense length {length}. \
-                 Make the dense vector longer before the addition."
+                 Make the dense vector longer before the addition; a \
+                 DenseArrayVec has a fixed capacity."
             )
         })
 }

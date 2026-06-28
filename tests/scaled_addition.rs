@@ -36,6 +36,7 @@ fn add_scaled_assign_equals_the_reference_loop_with_each_storage(
 ) {
     let (left_values, right_values): (Vec<f64>, Vec<f64>) = components.into_iter().unzip();
     let mut expected = left_values.clone();
+
     for (sum, component) in expected.iter_mut().zip(&right_values) {
         *sum += factor * component;
     }
@@ -67,10 +68,8 @@ fn add_scaled_assign_panics_on_different_lengths_before_a_component_changes() {
         let right: DenseVec<f64> =
             DenseVec::try_from_iter(std::iter::repeat_n(5.0, length)).unwrap();
 
-        let panic = catch_unwind(AssertUnwindSafe(|| left.add_scaled_assign(2.0, &right)));
+        let message = panic_message(|| left.add_scaled_assign(2.0, &right));
 
-        let payload = panic.unwrap_err();
-        let message = payload.downcast_ref::<String>().unwrap();
         assert!(message.contains("dimension mismatch"), "{message}");
         assert_eq!(left.values(), [1.0, 2.0, 3.0], "right length {length}");
     }
@@ -111,6 +110,7 @@ fn add_scaled_assign_of_a_sparse_vector_equals_the_reference_loop_and_the_dense_
         .filter(|&(_, value)| value != 0.0)
         .collect();
     let mut expected = left_values.clone();
+
     for &(index, value) in &entries {
         expected[usize::from(index)] += factor * value;
     }
@@ -165,11 +165,13 @@ fn add_scaled_assign_of_a_sparse_vector_adds_each_entry_or_changes_nothing(
         .keys()
         .all(|&index| usize::from(index) < components.len());
     let mut expected = components.clone();
+
     if fits {
         for (&index, &value) in &entries {
             expected[usize::from(index)] += factor * value;
         }
     }
+
     let mut sum: DenseVec<i32> = DenseVec::try_from_iter(components).unwrap();
     let sparse: SparseVec<u8, i32> = SparseVec::try_from_iter(entries).unwrap();
 
@@ -295,4 +297,78 @@ fn add_scaled_assign_panics_on_different_numbers_of_indices_and_values() {
         assert!(message.contains("one value for each index"), "{message}");
         assert_eq!(left.values(), [1.0, 2.0]);
     }
+}
+
+/// An index type whose value `1` has no `usize` value.
+///
+/// `to_usize` returns `None` for `1`, which no standard index type can do on a
+/// 64-bit host.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct UnrepresentableIndex(u8);
+
+impl std::ops::Add for UnrepresentableIndex {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self(self.0 + other.0)
+    }
+}
+
+impl std::ops::AddAssign for UnrepresentableIndex {
+    fn add_assign(&mut self, other: Self) {
+        self.0 += other.0;
+    }
+}
+
+impl std::ops::Mul for UnrepresentableIndex {
+    type Output = Self;
+
+    fn mul(self, other: Self) -> Self {
+        Self(self.0.saturating_mul(other.0))
+    }
+}
+
+impl num_traits::Zero for UnrepresentableIndex {
+    fn zero() -> Self {
+        Self(0)
+    }
+
+    fn is_zero(&self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl num_traits::One for UnrepresentableIndex {
+    fn one() -> Self {
+        Self(1)
+    }
+}
+
+impl vectors::FromUsize for UnrepresentableIndex {
+    fn from_usize(value: usize) -> Self {
+        Self(u8::try_from(value).unwrap())
+    }
+}
+
+impl vectors::ToUsize for UnrepresentableIndex {
+    fn to_usize(self) -> Option<usize> {
+        (self.0 != 1).then(|| usize::from(self.0))
+    }
+}
+
+impl vectors::Index for UnrepresentableIndex {}
+
+#[test]
+fn add_scaled_assign_panics_on_an_index_without_a_usize_value() {
+    let mut left: DenseVec<f64> = DenseVec::try_from_iter([1.0, 2.0]).unwrap();
+    let right: SparseVec<UnrepresentableIndex, f64> = SparseVec::try_from_iter([
+        (UnrepresentableIndex(0), 5.0),
+        (UnrepresentableIndex(1), 7.0),
+    ])
+    .unwrap();
+
+    let message = panic_message(|| left.add_scaled_assign(2.0, &right));
+
+    assert!(message.contains("beyond the dense length 2"), "{message}");
+    assert_eq!(left.values(), [1.0, 2.0]);
 }
