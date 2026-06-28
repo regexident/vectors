@@ -1,7 +1,9 @@
 //! Dense vector representations.
 //!
 //! Dense vectors store every component from index `0` to `len()-1`.
-//! The generic `DenseVector<T, S>` is parameterized by the backing storage `S`.
+//! The generic [`GenericDenseVec<T, S>`](GenericDenseVec) is parameterized by
+//! the backing storage `S`. The trait [`DenseVector`] gives read access to a
+//! dense vector.
 //!
 //! ## Type aliases
 //!

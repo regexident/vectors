@@ -40,6 +40,10 @@ use super::{SparseArrayVecIntoIter, SparseSliceIter};
 /// This is a low-level building block. Higher-level operations
 /// (`outer_join`, in-place `Mul`, etc.) produce canonical output and
 /// route through this constructor as a fast path.
+///
+/// A storage with a fixed capacity stores the first `N` pairs and discards
+/// the pairs that follow. For example, [`SparseArrayVecStorage`] discards
+/// every pair after the first `N`.
 pub trait FromCanonicalPairs<Idx, T>: Sized {
     /// Construct `Self` from guaranteed-canonical `(index, value)` pairs.
     fn from_canonical_pairs(iter: impl IntoIterator<Item = (Idx, T)>) -> Self;

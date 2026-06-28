@@ -90,7 +90,7 @@ Please make sure to add your changes to the appropriate categories:
 - Cross-type operations (`Dot`, `Distance`) with `DenseVector` require `Idx: Into<usize>`.
 - `SparseVecStorage` and `SparseArrayVecStorage` storage layout changed from AoS to SoA.
 - Construction now uses `TryFromIterator`, `FromIteratorLossy`, and `FromCanonicalPairs`.
-- `Dot<SparseVector<T>>` and `Distance<SparseVector<T>>` now implemented for `DenseVector<T>` (and vice versa).
+- `Dot<SparseVector<T>>` and `Distance<SparseVector<T>>` now implemented for `DenseVector<T>`.
 - All binary ops (`Add`, `Sub`, `MulAdd`) now consistently take `&Self` for the right-hand side.
 - Replace naïve linear probing dot product algorithm with a galloping one.
 - Updated dependencies:
