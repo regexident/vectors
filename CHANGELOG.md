@@ -70,7 +70,7 @@ Please make sure to add your changes to the appropriate categories:
 
 ### Other
 
-- n/a
+- The storage error types now derive `thiserror::Error` instead of implementing `Display` and `core::error::Error` by hand. The `Error` trait is therefore implemented for all of them, `SparseVecStorageError`, `SparseArrayVecStorageError`, and `DenseVecStorageError` included, and their messages are unchanged.
 
 ## [0.4.0] - 2026-06-22
 

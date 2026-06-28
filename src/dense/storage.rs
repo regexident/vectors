@@ -1,6 +1,7 @@
 use core::fmt;
 
 use arrayvec::ArrayVec;
+use thiserror::Error;
 
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
@@ -67,7 +68,7 @@ pub trait DenseStorageMut<T>: DenseStorage<T> {
 /// This enum is empty because construction from a [`Vec`] is always
 /// infallible (unlike fixed-capacity storage). It exists so that
 /// [`DenseVecStorage`] satisfies [`TryFromIterator`].
-#[derive(Debug)]
+#[derive(Debug, Error)]
 pub enum DenseVecStorageError {}
 
 /// Heap-allocated storage for a dense vector.
@@ -187,23 +188,14 @@ where
 // MARK: ArrayVec Storage
 
 /// Errors that can arise from a [`DenseArrayVecStorage`].
-#[derive(Debug)]
+#[derive(Debug, Error)]
 pub enum DenseArrayVecStorageError {
     /// The iterator yielded more items than the fixed capacity `N`.
+    #[error("storage capacity exceeded by {excess}")]
     StorageExceeded {
         /// The number of items that could not be stored.
         excess: usize,
     },
-}
-
-impl fmt::Display for DenseArrayVecStorageError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::StorageExceeded { excess } => {
-                write!(f, "storage capacity exceeded by {}", excess)
-            }
-        }
-    }
 }
 
 /// Stack-allocated dense storage backed by an [`ArrayVec`] with fixed
