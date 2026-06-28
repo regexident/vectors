@@ -8,6 +8,7 @@ use thiserror::Error;
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
 
+use crate::common::PARALLEL_SLICE_LENGTH_MISMATCH;
 use crate::{FromIteratorLossy, Index, TryFromIterator};
 
 #[cfg(feature = "alloc")]
@@ -303,10 +304,12 @@ pub enum SparseArrayVecStorageError<Idx> {
         /// The index that appears more than once.
         index: Idx,
     },
-    /// The iterator yielded more items than the storage's fixed capacity.
+    /// The iterator yielded more entries than the storage's fixed capacity.
+    ///
+    /// Entries with a zero value do not use capacity, so they do not count.
     #[error("storage capacity exceeded by {excess}")]
     StorageExceeded {
-        /// The number of items that could not be stored.
+        /// The number of entries that could not be stored.
         excess: usize,
     },
 }
@@ -380,8 +383,9 @@ where
 /// entries with a zero value. The storage does not keep entries with a zero
 /// value, and they do not use capacity. The other entries must fit in the
 /// capacity `N`. If the input has more than one error, the first one in input
-/// order selects the returned variant. If one entry is out of order and also
-/// does not fit, the result is the error for the order.
+/// order selects the returned variant. If one entry is out of order or a
+/// duplicate and also does not fit, the result is the error for the order or
+/// the duplicate.
 impl<Idx, T, const N: usize> TryFromIterator<(Idx, T)> for SparseArrayVecStorage<Idx, T, N>
 where
     Idx: Ord + Copy,
@@ -578,7 +582,8 @@ impl<'a, Idx, T> SparseSliceStorage<'a, Idx, T> {
     pub(super) const fn from_canonical_slices(indices: &'a [Idx], values: &'a [T]) -> Self {
         assert!(
             indices.len() == values.len(),
-            "parallel slice length mismatch"
+            "{}",
+            PARALLEL_SLICE_LENGTH_MISMATCH
         );
 
         Self { indices, values }
@@ -742,15 +747,6 @@ mod tests {
     }
 
     #[test]
-    fn array_vec_removes_zero_values() {
-        let storage =
-            SparseArrayVecStorage::<u32, f64, 6>::try_from_iter(SORTED_WITH_ZEROS).unwrap();
-
-        assert_eq!(storage.indices(), [1, 4]);
-        assert_eq!(storage.values(), [0.5, -2.0]);
-    }
-
-    #[test]
     fn array_vec_zero_values_use_no_capacity() {
         let storage =
             SparseArrayVecStorage::<u32, f64, 2>::try_from_iter(SORTED_WITH_ZEROS).unwrap();
@@ -808,6 +804,17 @@ mod tests {
         assert_eq!(
             err,
             SparseArrayVecStorageError::UnsortedIndices { index: 3 }
+        );
+    }
+
+    #[test]
+    fn array_vec_duplicate_entry_that_does_not_fit() {
+        let err =
+            SparseArrayVecStorage::<u32, f64, 1>::try_from_iter([(5, 1.0), (5, 2.0)]).unwrap_err();
+
+        assert_eq!(
+            err,
+            SparseArrayVecStorageError::DuplicateIndices { index: 5 }
         );
     }
 

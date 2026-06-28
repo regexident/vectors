@@ -4,7 +4,7 @@ use num_traits::Zero;
 
 use crate::{
     Dot, Index, Value,
-    common::dot_mixed,
+    common::{PARALLEL_SLICE_LENGTH_MISMATCH, dot_mixed},
     dense::{DenseStorage, DenseVector, GenericDenseVec},
 };
 
@@ -66,21 +66,26 @@ where
 ///
 /// The caller must pass the *smaller* side as `small_i`/`small_v` and the
 /// *larger* side as `large_i`/`large_v` for optimal performance.
+///
+/// # Panics
+///
+/// Panics if `small_i` and `small_v` have different lengths, or if `large_i`
+/// and `large_v` have different lengths.
 #[inline]
 pub fn dot_gallop<Idx, T>(small_i: &[Idx], small_v: &[T], large_i: &[Idx], large_v: &[T]) -> T
 where
     Idx: Ord + Copy,
     T: Copy + Add<T, Output = T> + Mul<T, Output = T> + Zero,
 {
-    assert_eq!(
-        small_i.len(),
-        small_v.len(),
-        "parallel slice length mismatch"
+    assert!(
+        small_i.len() == small_v.len(),
+        "{}",
+        PARALLEL_SLICE_LENGTH_MISMATCH
     );
-    assert_eq!(
-        large_i.len(),
-        large_v.len(),
-        "parallel slice length mismatch"
+    assert!(
+        large_i.len() == large_v.len(),
+        "{}",
+        PARALLEL_SLICE_LENGTH_MISMATCH
     );
 
     let mut sum = T::zero();
