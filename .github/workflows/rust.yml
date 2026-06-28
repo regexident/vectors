@@ -116,7 +116,6 @@ jobs:
         run: cargo minimal-versions build --workspace --all-features --ignore-private -v
       - name: minimal-versions test
         run: cargo minimal-versions test --release --workspace --all-features -v
-        continue-on-error: true
 
   msrv:
     name: Verify minimal supported rust version

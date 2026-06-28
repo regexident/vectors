@@ -28,7 +28,7 @@ criterion = { version = "0.5", features = ["html_reports"] }
 postcard = { version = "1", features = ["alloc"] }
 proptest = "1"
 rand = "0.8"
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json = { version = "1.0.55", features = ["float_roundtrip"] }
 test-strategy = "0.4"
 
 [[bench]]
