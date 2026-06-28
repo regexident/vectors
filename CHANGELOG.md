@@ -37,7 +37,7 @@ Please make sure to add your changes to the appropriate categories:
 
 ### Changed
 
-- Breaking: `values_mut` and `indices_mut` moved from `DenseStorage` and `SparseStorage` to the new traits `DenseStorageMut` and `SparseStorageMut`. The operators that change a dense vector in place require `DenseStorageMut`. To correct your code, add the mutable trait to the bounds, or import it.
+- Breaking: `values_mut` and `indices_mut` moved from `DenseStorage` and `SparseStorage` to the new traits `DenseStorageMut` and `SparseStorageMut`. The arithmetic operators of a dense vector require `DenseStorageMut`, and so does `AddScaledAssign`, in place or not: `+`, `-`, `*`, `/`, `mul_add`, their assign forms, and `add_scaled_assign`. To correct your code, add the mutable trait to the bounds, or import it.
 - Breaking: a custom storage type that gives mutable access must implement two traits. To correct your code, move `values_mut` and `indices_mut` to an implementation of `DenseStorageMut` or `SparseStorageMut`.
 - Breaking: `try_from_iter` of a sparse vector now checks the order of all entries, including entries with a zero value. An entry with a zero value that is out of order, or that has the same index as the entry before or after it, is an error. To correct your code, remove the entries with a zero value from the input before the call, or give all entries in strictly increasing order of the indices.
 - Breaking: if the first entry that does not fit in a `SparseArrayVec` is also out of order or a duplicate, `try_from_iter` now returns `UnsortedIndices` or `DuplicateIndices` instead of `StorageExceeded`. To correct your code, handle these two errors for such input.

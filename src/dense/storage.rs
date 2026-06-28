@@ -55,7 +55,7 @@ pub trait DenseStorage<T>: Sized {
 /// The operators that change a [`GenericDenseVec`](super::GenericDenseVec)
 /// in place require this trait.
 ///
-/// Implemented by `Vec<T>` and `ArrayVec<T, N>`.
+/// Implemented for `DenseVecStorage<T>` and `DenseArrayVecStorage<T, N>`.
 pub trait DenseStorageMut<T>: DenseStorage<T> {
     /// Returns a mutable slice containing the entire value storage.
     fn values_mut(&mut self) -> &mut [T];

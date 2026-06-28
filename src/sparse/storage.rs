@@ -84,7 +84,8 @@ pub trait SparseStorage<Idx, T> {
 
 /// Backing storage for vector components with mutable access to them.
 ///
-/// Implemented by `Vec<T>` and `ArrayVec<T, N>`.
+/// Implemented for `SparseVecStorage<Idx, T>` and
+/// `SparseArrayVecStorage<Idx, T, N>`.
 pub trait SparseStorageMut<Idx, T>: SparseStorage<Idx, T> {
     /// Returns a mutable slice containing the entire index storage.
     ///

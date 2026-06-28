@@ -67,9 +67,11 @@ where
 /// An iterator over a dense vector's components and their implicit
 /// indices, backed by a slice.
 ///
-/// This is the borrowing iterator of each dense storage. It is also the
-/// owning iterator of [`DenseSliceStorage`](super::DenseSliceStorage),
-/// because that storage does not own its components.
+/// This is the borrowing iterator of `DenseVecStorage`,
+/// `DenseArrayVecStorage` and `DenseSliceStorage`. It is also the owning
+/// iterator of [`DenseSliceStorage`](super::DenseSliceStorage), because that
+/// storage does not own its components. A custom storage can have a different
+/// iterator.
 ///
 /// The iteration counts the positions in `Idx`. See [`Indexed`] for the limit
 /// on the length of the vector.
