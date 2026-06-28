@@ -20,6 +20,7 @@ version = "0.4.0"
 arrayvec = { version = "^0.7", default-features = false }
 num-traits = { version = "0.2", default-features = false }
 serde = { version = "1.0.100", optional = true, default-features = false, features = ["derive"] }
+thiserror = { version = "^2", default-features = false }
 
 [dev-dependencies]
 approx = "0.5"

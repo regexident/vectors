@@ -3,6 +3,7 @@ use core::fmt;
 
 use arrayvec::ArrayVec;
 use num_traits::Zero;
+use thiserror::Error;
 
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
@@ -95,31 +96,20 @@ pub trait SparseStorageMut<Idx, T>: SparseStorage<Idx, T> {
 // MARK: Vec Storage
 
 /// Errors that can occur when constructing a sparse vector from unsorted input.
-#[derive(Clone, Eq, PartialEq, Debug)]
+#[derive(Clone, Eq, PartialEq, Debug, Error)]
 pub enum SparseVecStorageError<Idx> {
     /// Indices are not in strictly increasing order; the value at this index was out of order.
+    #[error("unsorted sparse-vector keys at index {index}")]
     UnsortedIndices {
         /// The index in the input where the unsorted entry was found.
         index: Idx,
     },
     /// The same index appears more than once; this is the second occurrence.
+    #[error("duplicate sparse-vector key {index}")]
     DuplicateIndices {
         /// The index that appears more than once.
         index: Idx,
     },
-}
-
-impl<Idx: fmt::Display> fmt::Display for SparseVecStorageError<Idx> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::UnsortedIndices { index } => {
-                write!(f, "unsorted sparse-vector keys at index {index}")
-            }
-            Self::DuplicateIndices { index } => {
-                write!(f, "duplicate sparse-vector key {index}")
-            }
-        }
-    }
 }
 
 /// Heap-allocated storage for a sparse vector.
@@ -294,39 +284,26 @@ where
 // MARK: ArrayVec Storage
 
 /// Errors that can occur when constructing a sparse vector from unsorted input.
-#[derive(Clone, Eq, PartialEq, Debug)]
+#[derive(Clone, Eq, PartialEq, Debug, Error)]
 pub enum SparseArrayVecStorageError<Idx> {
     /// Indices are not in strictly increasing order; the value at this index was out of order.
+    #[error("unsorted sparse-vector keys at index {index}")]
     UnsortedIndices {
         /// The index in the input where the unsorted entry was found.
         index: Idx,
     },
     /// The same index appears more than once; this is the second occurrence.
+    #[error("duplicate sparse-vector key {index}")]
     DuplicateIndices {
         /// The index that appears more than once.
         index: Idx,
     },
     /// The iterator yielded more items than the storage's fixed capacity.
+    #[error("storage capacity exceeded by {excess}")]
     StorageExceeded {
         /// The number of items that could not be stored.
         excess: usize,
     },
-}
-
-impl<Idx: fmt::Display> fmt::Display for SparseArrayVecStorageError<Idx> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::UnsortedIndices { index } => {
-                write!(f, "unsorted sparse-vector keys at index {index}")
-            }
-            Self::DuplicateIndices { index } => {
-                write!(f, "duplicate sparse-vector key {}", index)
-            }
-            Self::StorageExceeded { excess } => {
-                write!(f, "storage capacity exceeded by {}", excess)
-            }
-        }
-    }
 }
 
 /// Stack-allocated sparse storage with fixed capacity `N`.
@@ -518,9 +495,13 @@ where
 
 /// Errors that can occur when a [`SparseSlice`](super::SparseSlice) is created
 /// from slices with a check.
-#[derive(Clone, Eq, PartialEq, Debug)]
+#[derive(Clone, Eq, PartialEq, Debug, Error)]
 pub enum SparseSliceStorageError {
     /// The slice of indices and the slice of values have different lengths.
+    #[error(
+        "the number of indices ({indices}) is different from the number of values ({values}). \
+         Give one index for each value."
+    )]
     LengthMismatch {
         /// The length of the slice of indices.
         indices: usize,
@@ -528,40 +509,24 @@ pub enum SparseSliceStorageError {
         values: usize,
     },
     /// An index is smaller than the index before it.
+    #[error(
+        "the index at position {position} is smaller than the index before it. \
+         Give the indices in strictly increasing order."
+    )]
     UnsortedIndices {
         /// The position of the smaller index in the slice of indices.
         position: usize,
     },
     /// An index is equal to the index before it.
+    #[error(
+        "the index at position {position} is equal to the index before it. \
+         Give each index one time only."
+    )]
     DuplicateIndices {
         /// The position of the second occurrence in the slice of indices.
         position: usize,
     },
 }
-
-impl fmt::Display for SparseSliceStorageError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::LengthMismatch { indices, values } => write!(
-                f,
-                "the number of indices ({indices}) is different from the number of values \
-                 ({values}). Give one index for each value."
-            ),
-            Self::UnsortedIndices { position } => write!(
-                f,
-                "the index at position {position} is smaller than the index before it. \
-                 Give the indices in strictly increasing order."
-            ),
-            Self::DuplicateIndices { position } => write!(
-                f,
-                "the index at position {position} is equal to the index before it. \
-                 Give each index one time only."
-            ),
-        }
-    }
-}
-
-impl core::error::Error for SparseSliceStorageError {}
 
 /// Borrowed storage for a sparse vector.
 ///
