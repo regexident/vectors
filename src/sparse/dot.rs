@@ -42,6 +42,8 @@ where
 {
     type Output = T;
 
+    /// Calculates the dot product between a sparse vector and `rhs`.
+    ///
     /// The dense vector is zero beyond its length. Thus the entries of `self`
     /// with an index at or beyond the length of `rhs` do not change the
     /// result.

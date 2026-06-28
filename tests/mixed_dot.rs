@@ -106,6 +106,7 @@ fn dot_equals_the_product_with_the_dense_equivalent(
         .enumerate()
         .map(|(position, component)| {
             let index = u8::try_from(position).ok();
+
             component * index.and_then(|index| entries.get(&index)).unwrap_or(&0.0)
         })
         .sum();
