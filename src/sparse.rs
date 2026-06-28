@@ -17,6 +17,16 @@
 //! | `SparseVec<Idx, T>` | `Vec<Idx>` | `Vec<T>` | Heap-allocated |
 //! | `SparseArrayVec<Idx, T, const N>` | `ArrayVec<Idx, N>` | `ArrayVec<T, N>` | Stack-allocated, fixed capacity |
 //! | `SparseSlice<'a, Idx, T>` | `&'a [Idx]` | `&'a [T]` | Borrowed, read access only |
+//!
+//! ## Serialized form
+//!
+//! With the feature `serde`, each sparse vector implements `serde::Serialize`
+//! as a structure with the fields `indices` and `values`, which are sequences
+//! of equal length. The form does not depend on the storage, so a
+//! `SparseSlice` gives the same serialized form as any other storage with the
+//! same stored entries.
+//!
+//! A change to this form is a breaking change.
 
 use std::fmt;
 use std::marker::PhantomData;
@@ -36,6 +46,8 @@ mod dot;
 mod iter;
 mod join;
 mod ops;
+#[cfg(feature = "serde")]
+mod serde;
 mod storage;
 
 pub(crate) use self::common::*;
