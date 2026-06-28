@@ -13,6 +13,13 @@ use crate::Index;
 /// monotonically increasing index starting at `0`.
 ///
 /// This is the building block for all dense iterators in the crate.
+///
+/// The counter has the type `Idx`, so it must represent the number of
+/// components. A vector with more components than `Idx` can represent, for
+/// example 256 components with a `u8` index, panics in a debug build when the
+/// iteration reaches the first position that does not fit, and wraps to `0` in
+/// a release build. Use an index type that can represent the length of the
+/// vector.
 pub struct Indexed<Idx, I> {
     index: Idx,
     inner: I,
@@ -63,6 +70,9 @@ where
 /// This is the borrowing iterator of each dense storage. It is also the
 /// owning iterator of [`DenseSliceStorage`](super::DenseSliceStorage),
 /// because that storage does not own its components.
+///
+/// The iteration counts the positions in `Idx`. See [`Indexed`] for the limit
+/// on the length of the vector.
 pub struct DenseSliceIter<'a, Idx, T> {
     inner: Indexed<Idx, Copied<core::slice::Iter<'a, T>>>,
 }
@@ -107,6 +117,9 @@ where
 
 /// An owning iterator over a dense vector's components and their
 /// implicit indices, backed by a [`Vec`](alloc::vec::Vec).
+///
+/// The iteration counts the positions in `Idx`. See [`Indexed`] for the limit
+/// on the length of the vector.
 #[cfg(feature = "alloc")]
 pub struct DenseVecIntoIter<Idx, T> {
     inner: Indexed<Idx, VecIntoIter<T>>,
@@ -152,6 +165,9 @@ where
 /// An owning iterator over a dense vector's components and their
 /// implicit indices, backed by an [`ArrayVec`](arrayvec::ArrayVec)
 /// with capacity `N`.
+///
+/// The iteration counts the positions in `Idx`. See [`Indexed`] for the limit
+/// on the length of the vector.
 pub struct DenseArrayVecIntoIter<Idx, T, const N: usize> {
     inner: Indexed<Idx, arrayvec::IntoIter<T, N>>,
 }
