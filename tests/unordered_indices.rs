@@ -1,8 +1,10 @@
-//! `dot_gallop`, `inner_join`, and the products, distances, and scaled
-//! additions of a `SparseSlice` give correct results only if the indices are in
-//! increasing order. These properties give them indices in any order, with duplicates, and
-//! make sure that they stay memory-safe. Miri detects an access outside of a
-//! slice in the `unsafe` code.
+//! `dot_gallop`, `inner_join`, and the products and distances of a `SparseSlice`
+//! give correct results only if the indices are in increasing order. The
+//! scaled addition gives the correct result in any order if it does not panic;
+//! only the guarantee that a panic leaves `self` unchanged depends on the order.
+//! These properties give them indices in any order, with duplicates, and make
+//! sure that they stay memory-safe. Miri detects an access outside of a slice
+//! in the `unsafe` code.
 //!
 //! One input is short and the other input is long, so that the functions
 //! search over long distances. The short input can have indices that are
@@ -109,6 +111,15 @@ fn add_scaled_assign_with_unordered_indices_adds_each_entry_or_panics(
         let mut sum: DenseArrayVec<usize, 32> = DenseArrayVec::try_from_iter([0; 32]).unwrap();
 
         let outcome = catch_unwind(AssertUnwindSafe(|| sum.add_scaled_assign(1, &slice)));
+
+        // An index at or beyond the dense length panics. If every index is
+        // within the dense length, the call must succeed.
+        if indices.iter().all(|&index| usize::from(index) < 32) {
+            assert!(
+                outcome.is_ok(),
+                "indices within the dense length: {indices:?}"
+            );
+        }
 
         // Each value is 1, so a component counts the entries with its index.
         // Without a panic, the components must count all entries.

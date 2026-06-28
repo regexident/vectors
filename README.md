@@ -159,7 +159,7 @@ assert!((owned.as_slice().dot(&FEATURES) - 3.0).abs() < 1e-6);
 
 The trait `AddScaledAssign` changes a dense vector in place. The call `weights.add_scaled_assign(factor, &example)` computes `weights = weights + factor * example`. `weights` is a `DenseVec` or a `DenseArrayVec`. `example` is a dense or sparse vector with each storage, for example a `SparseSlice`. It must have the same element type as `weights`.
 
-If `example` is sparse, only the components at its stored indices change. The time depends on the number of stored entries, not on the length of `weights`. An index at or beyond that length causes a panic, because the value has no component. To accept such an index, first make `weights` longer with `DenseVec::resize`. If `example` is dense, the two vectors must have the same length, or the method panics.
+If `example` is sparse, only the components at its stored indices change. The time depends on the number of stored entries, not on the length of `weights`. An index at or beyond that length causes a panic, because the value has no component. To accept such an index, first make `weights` longer, for example with `DenseVec::resize`; a `DenseArrayVec` has a fixed capacity. If `example` is dense, the two vectors must have the same length, or the method panics.
 
 This operation is different from `mul_add_assign`, which computes `self = self * a + b`.
 
