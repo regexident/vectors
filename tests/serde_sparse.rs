@@ -129,6 +129,10 @@ fn sparse_vec_removes_stored_zeros_on_deserialization() {
     let vector: SparseVec<u16, f64> = serde_json::from_str(text).unwrap();
     assert_eq!(vector.indices(), [1, 9]);
     assert_eq!(vector.values(), [0.5, -2.0]);
+
+    let inline: SparseArrayVec<u16, f64, 4> = serde_json::from_str(text).unwrap();
+    assert_eq!(inline.indices(), [1, 9]);
+    assert_eq!(inline.values(), [0.5, -2.0]);
 }
 
 #[test]
@@ -144,9 +148,20 @@ fn sparse_vec_errors_on_deserialization_with_different_lengths() {
         "{error}"
     );
 
+    let error = serde_json::from_str::<SparseArrayVec<u16, f64, 4>>(text).unwrap_err();
+    assert!(
+        error.to_string().starts_with(
+            "the number of indices (3) is different from the number of values (2). \
+             Give one index for each value."
+        ),
+        "{error}"
+    );
+
     // Postcard gives the two sequences one after the other.
     let bytes = postcard::to_allocvec(&(vec![1_u16, 4, 9], vec![0.5_f64, -2.0])).unwrap();
     let error = postcard::from_bytes::<SparseVec<u16, f64>>(&bytes).unwrap_err();
+    assert_eq!(error, postcard::Error::SerdeDeCustom);
+    let error = postcard::from_bytes::<SparseArrayVec<u16, f64, 4>>(&bytes).unwrap_err();
     assert_eq!(error, postcard::Error::SerdeDeCustom);
 
     // The other way round: fewer indices than values.
@@ -167,10 +182,20 @@ fn sparse_vec_errors_on_deserialization_with_an_unsorted_index() {
         "{error}"
     );
 
+    let error = serde_json::from_str::<SparseArrayVec<u16, f64, 4>>(text).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .starts_with("unsorted sparse-vector keys at index 1"),
+        "{error}"
+    );
+
     // The same input in postcard: the indices first, then the values.
     // Postcard replaces the message of a validation error with a variant.
     let bytes = postcard::to_allocvec(&(vec![4_u16, 1], vec![0.5_f64, -2.0])).unwrap();
     let error = postcard::from_bytes::<SparseVec<u16, f64>>(&bytes).unwrap_err();
+    assert_eq!(error, postcard::Error::SerdeDeCustom);
+    let error = postcard::from_bytes::<SparseArrayVec<u16, f64, 4>>(&bytes).unwrap_err();
     assert_eq!(error, postcard::Error::SerdeDeCustom);
 }
 
@@ -179,6 +204,14 @@ fn sparse_vec_errors_on_deserialization_with_a_duplicate_index() {
     let text = r#"{"indices":[4,4],"values":[0.5,-2.0]}"#;
 
     let error = serde_json::from_str::<SparseVec<u16, f64>>(text).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .starts_with("duplicate sparse-vector key 4"),
+        "{error}"
+    );
+
+    let error = serde_json::from_str::<SparseArrayVec<u16, f64, 4>>(text).unwrap_err();
     assert!(
         error
             .to_string()
@@ -228,6 +261,71 @@ fn sparse_vec_errors_on_deserialization_with_a_missing_field() {
     }
 }
 
+#[test]
+fn sparse_vec_reads_from_the_structure_of_indices_and_values_with_exact_capacity() {
+    let text = r#"{"indices":[1,4],"values":[0.5,-2.0]}"#;
+
+    let inline: SparseArrayVec<u16, f64, 2> = serde_json::from_str(text).unwrap();
+    assert_eq!(inline.indices(), [1, 4]);
+    assert_eq!(inline.values(), [0.5, -2.0]);
+
+    let bytes = postcard::to_allocvec(&(vec![1_u16, 4], vec![0.5_f64, -2.0])).unwrap();
+    let inline: SparseArrayVec<u16, f64, 2> = postcard::from_bytes(&bytes).unwrap();
+    assert_eq!(inline.indices(), [1, 4]);
+    assert_eq!(inline.values(), [0.5, -2.0]);
+}
+
+#[test]
+fn sparse_array_vec_errors_on_deserialization_with_too_many_entries() {
+    let text = r#"{"indices":[1,2,4],"values":[0.5,1.0,-2.0]}"#;
+
+    let error = serde_json::from_str::<SparseArrayVec<u16, f64, 2>>(text).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .starts_with("storage capacity exceeded by 1"),
+        "{error}"
+    );
+
+    let bytes = postcard::to_allocvec(&(vec![1_u16, 2, 4], vec![0.5_f64, 1.0, -2.0])).unwrap();
+    let error = postcard::from_bytes::<SparseArrayVec<u16, f64, 2>>(&bytes).unwrap_err();
+    assert_eq!(error, postcard::Error::SerdeDeCustom);
+
+    // The values field first: the deserializer reaches the third value
+    // before it sees the indices.
+    let text = r#"{"values":[0.5,1.0,-2.0],"indices":[1,2,4]}"#;
+    let error = serde_json::from_str::<SparseArrayVec<u16, f64, 2>>(text).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .starts_with("storage capacity exceeded by 1"),
+        "{error}"
+    );
+}
+
+#[test]
+fn sparse_array_vec_counts_stored_zeros_toward_the_capacity() {
+    let text = r#"{"indices":[1,2,4],"values":[0.0,1.0,-2.0]}"#;
+
+    let error = serde_json::from_str::<SparseArrayVec<u16, f64, 2>>(text).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .starts_with("storage capacity exceeded by 1"),
+        "{error}"
+    );
+
+    let bytes = postcard::to_allocvec(&(vec![1_u16, 2, 4], vec![0.0_f64, 1.0, -2.0])).unwrap();
+    let error = postcard::from_bytes::<SparseArrayVec<u16, f64, 2>>(&bytes).unwrap_err();
+    assert_eq!(error, postcard::Error::SerdeDeCustom);
+
+    // Three entries fit in a capacity of 3, and the deserializer removes the
+    // zero value from the vector.
+    let inline: SparseArrayVec<u16, f64, 3> = serde_json::from_str(text).unwrap();
+    assert_eq!(inline.indices(), [2, 4]);
+    assert_eq!(inline.values(), [1.0, -2.0]);
+}
+
 #[proptest]
 fn canonical_sparse_vector_survives_json_and_postcard(
     #[strategy(proptest::collection::btree_map(0_u16..64, -1e3_f64..1e3, 0..12))]
@@ -257,7 +355,9 @@ fn arbitrary_bytes_never_panic_during_sparse_deserialization(
     let json = String::from_utf8_lossy(&bytes);
 
     let _ = serde_json::from_str::<SparseVec<u16, f64>>(&json);
+    let _ = serde_json::from_str::<SparseArrayVec<u16, f64, 8>>(&json);
     let _ = postcard::from_bytes::<SparseVec<u16, f64>>(&bytes);
+    let _ = postcard::from_bytes::<SparseArrayVec<u16, f64, 8>>(&bytes);
 }
 
 #[test]
@@ -266,6 +366,7 @@ fn postcard_indices_without_values_is_an_error() {
     let bytes = postcard::to_allocvec(&(vec![1_u16, 2, 4], Vec::<f64>::new())).unwrap();
 
     assert!(postcard::from_bytes::<SparseVec<u16, f64>>(&bytes).is_err());
+    assert!(postcard::from_bytes::<SparseArrayVec<u16, f64, 8>>(&bytes).is_err());
 }
 
 #[test]
@@ -274,4 +375,5 @@ fn postcard_length_without_indices_is_an_error() {
     let bytes = [0x80, 0x80, 0x80, 0x80, 0x10];
 
     assert!(postcard::from_bytes::<SparseVec<u16, f64>>(&bytes).is_err());
+    assert!(postcard::from_bytes::<SparseArrayVec<u16, f64, 8>>(&bytes).is_err());
 }
