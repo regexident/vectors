@@ -58,6 +58,7 @@ Please make sure to add your changes to the appropriate categories:
 
 - The examples in `README.md` called constructors that do not exist. Its table of features omitted `alloc`, and its section about index types said that any `Ord + Copy` type works, but an index type must implement `Index`.
 - `dot` of a dense vector and a sparse vector panicked in a debug build if the dense vector had more components than the maximum value of the index type, for example 256 components with a `u8` index.
+- `dot` of a dense vector and a sparse vector and `squared_distance` of a dense vector and a sparse vector now both panic if a custom sparse storage gives different numbers of indices and values. Before, `dot` stopped at the shorter slice and gave a result without an error.
 - `squared_distance` and `distance` of a dense vector and a sparse vector did not compile with `u32` or `u64` indices.
 
 ### Performance

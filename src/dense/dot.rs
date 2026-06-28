@@ -44,6 +44,11 @@ where
     ///
     /// The time depends on the number of stored entries of `rhs`, not on the
     /// length of `self`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the storage of `rhs` gives different numbers of indices and
+    /// values.
     fn dot(
         &self,
         rhs: &GenericSparseVec<Idx, T, S2>,

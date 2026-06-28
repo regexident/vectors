@@ -9,12 +9,23 @@ use crate::Index;
 ///
 /// The dense slice is zero beyond its length. The function visits the sparse
 /// entries only, so its cost does not depend on the length of the dense slice.
+///
+/// # Panics
+///
+/// Panics if `sparse_i` and `sparse_v` have different lengths.
 #[must_use]
 pub(crate) fn dot_mixed<T, Idx>(dense: &[T], sparse_i: &[Idx], sparse_v: &[T]) -> T
 where
     T: Copy + Add<Output = T> + Mul<Output = T> + Zero,
     Idx: Index,
 {
+    assert_eq!(
+        sparse_i.len(),
+        sparse_v.len(),
+        "parallel slice length mismatch. \
+         Give one value for each index."
+    );
+
     sparse_i
         .iter()
         .zip(sparse_v)
@@ -49,7 +60,8 @@ where
     assert_eq!(
         sparse_i.len(),
         sparse_v.len(),
-        "parallel slice length mismatch"
+        "parallel slice length mismatch. \
+         Give one value for each index."
     );
 
     let mut entries = sparse_i.iter().zip(sparse_v).peekable();
@@ -77,6 +89,13 @@ where
 #[cfg(all(test, feature = "std"))]
 mod tests {
     use super::*;
+
+    #[test]
+    #[should_panic(expected = "parallel slice length mismatch")]
+    fn dot_mixed_panics_on_different_slice_lengths() {
+        // A custom storage can give slices that do not agree in length.
+        let _ = dot_mixed(&[1.0], &[0_u8, 1], &[2.0]);
+    }
 
     #[test]
     #[should_panic(expected = "parallel slice length mismatch")]
