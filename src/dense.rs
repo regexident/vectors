@@ -58,11 +58,17 @@ pub trait DenseVector: Vector {
     fn values(&self) -> &[Self::Value];
 
     /// A borrowing iterator over `self`.
+    ///
+    /// The iterator counts the positions in `Idx`, so `Idx` must represent the
+    /// length of the vector. See [`Indexed`] for the limit.
     fn iter<'a, Idx>(&'a self) -> impl Iterator<Item = (Idx, Self::Value)>
     where
         Idx: Index + 'a;
 
     /// An owning iterator over `self`.
+    ///
+    /// The iterator counts the positions in `Idx`, so `Idx` must represent the
+    /// length of the vector. See [`Indexed`] for the limit.
     fn into_iter<Idx>(self) -> impl Iterator<Item = (Idx, Self::Value)>
     where
         Idx: Index;
