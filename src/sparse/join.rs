@@ -125,6 +125,9 @@ pub struct InnerJoin<'a, T, Idx, F> {
     small_pos: usize,
     cursor: usize,
     merge: F,
+    /// `true` if the right input is the small side, so the merge function gets
+    /// the left value first and the right value second.
+    swapped: bool,
 }
 
 impl<'a, T, Idx, F> Iterator for InnerJoin<'a, T, Idx, F>
@@ -145,14 +148,7 @@ where
 
             match target.cmp(&current) {
                 Ordering::Equal => {
-                    let item = (
-                        target,
-                        (self.merge)(
-                            target,
-                            &self.small_v[self.small_pos],
-                            &self.large_v[self.cursor],
-                        ),
-                    );
+                    let item = self.merge_pair(target, self.small_pos, self.cursor);
                     self.small_pos += 1;
                     self.cursor += 1;
                     return Some(item);
@@ -162,10 +158,7 @@ where
                 }
                 Ordering::Greater => {
                     if let Some(pos) = galloping_seek(self.large_i, &mut self.cursor, target) {
-                        let item = (
-                            target,
-                            (self.merge)(target, &self.small_v[self.small_pos], &self.large_v[pos]),
-                        );
+                        let item = self.merge_pair(target, self.small_pos, pos);
                         self.small_pos += 1;
 
                         return Some(item);
@@ -184,10 +177,34 @@ where
     }
 }
 
+impl<'a, T, Idx, F> InnerJoin<'a, T, Idx, F>
+where
+    Idx: Copy,
+    F: Fn(Idx, &'a T, &'a T) -> T,
+{
+    /// Merges the values at `small_position` and `large_position`.
+    ///
+    /// The merge function always gets the left value first and the right value
+    /// second, also when the right input is the small side.
+    fn merge_pair(&self, index: Idx, small_position: usize, large_position: usize) -> (Idx, T) {
+        let (small_value, large_value) =
+            (&self.small_v[small_position], &self.large_v[large_position]);
+
+        if self.swapped {
+            (index, (self.merge)(index, large_value, small_value))
+        } else {
+            (index, (self.merge)(index, small_value, large_value))
+        }
+    }
+}
+
 /// Inner join using galloping search.
 ///
 /// Iterates the smaller of the two inputs element-by-element while the
 /// larger side is searched with exponential (galloping) probes.
+///
+/// The merge function always receives the left value first and the right value
+/// second, whichever side is the small one.
 ///
 /// # Panics
 ///
@@ -204,6 +221,7 @@ pub fn inner_join<'a, T, Idx, F>(
 where
     T: 'a,
     Idx: 'a + Ord + Copy,
+    F: Fn(Idx, &'a T, &'a T) -> T,
 {
     assert!(
         left_i.len() == left_v.len(),
@@ -225,6 +243,7 @@ where
             small_pos: 0,
             cursor: 0,
             merge,
+            swapped: false,
         }
     } else {
         InnerJoin {
@@ -235,6 +254,7 @@ where
             small_pos: 0,
             cursor: 0,
             merge,
+            swapped: true,
         }
     }
 }
@@ -312,6 +332,26 @@ mod tests {
             inner_join(&left_i, &left_v, &right_i, &right_v, inner_merge).collect();
 
         assert_eq!(result, vec![(1, 120), (2, 230), (4, 440)]);
+    }
+
+    #[test]
+    fn inner_join_gives_the_merge_function_the_left_value_first() {
+        // A merge function that is not commutative: it subtracts the right
+        // value from the left value.
+        let difference = |_idx: u32, left: &i32, right: &i32| *left - *right;
+
+        let left_i = [0_u32, 1, 2, 4];
+        let left_v = [10_i32, 20, 30, 40];
+        let right_i = [1_u32, 2, 4];
+        let right_v = [100_i32, 200, 400];
+
+        // The left side is longer, so the right side is the small side.
+        let result: Vec<_> = inner_join(&left_i, &left_v, &right_i, &right_v, difference).collect();
+        assert_eq!(result, vec![(1, -80), (2, -170), (4, -360)]);
+
+        // The left side is shorter, so the left side is the small side.
+        let result: Vec<_> = inner_join(&right_i, &right_v, &left_i, &left_v, difference).collect();
+        assert_eq!(result, vec![(1, 80), (2, 170), (4, 360)]);
     }
 
     #[test]
