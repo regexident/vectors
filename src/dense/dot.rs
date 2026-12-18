@@ -60,7 +60,7 @@ where
 }
 
 #[cfg(all(test, feature = "std"))]
-mod test2 {
+mod tests {
     use approx::assert_relative_eq;
 
     use crate::TryFromIterator;
