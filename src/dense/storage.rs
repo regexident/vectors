@@ -191,9 +191,17 @@ where
 #[derive(Debug, Error)]
 pub enum DenseArrayVecStorageError {
     /// The iterator yielded more items than the fixed capacity `N`.
-    #[error("storage capacity exceeded by {excess}")]
+    ///
+    /// The constructor stops at the first item that does not fit. It does not
+    /// read the rest of the iterator, so it also ends for an iterator that
+    /// has no end.
+    #[error("storage capacity exceeded by at least {excess}")]
     StorageExceeded {
-        /// The number of items that could not be stored.
+        /// A lower bound of the number of items that did not fit.
+        ///
+        /// The constructor stops at the first item that does not fit. It does
+        /// not count the items after it, so the real number of items that did
+        /// not fit can be larger than `excess`.
         excess: usize,
     },
 }
@@ -272,21 +280,14 @@ impl<T, const N: usize> TryFromIterator<T> for DenseArrayVecStorage<T, N> {
     where
         I: IntoIterator<Item = T>,
     {
-        let mut iter = iter.into_iter();
-
         let mut values = ArrayVec::<T, N>::new();
 
-        for _ in 0..N {
-            match iter.next() {
-                Some(item) => values.push(item),
-                None => break,
+        for item in iter {
+            if values.is_full() {
+                return Err(DenseArrayVecStorageError::StorageExceeded { excess: 1 });
             }
-        }
 
-        let excess = iter.count();
-
-        if excess > 0 {
-            return Err(DenseArrayVecStorageError::StorageExceeded { excess });
+            values.push(item);
         }
 
         Ok(Self { values })
@@ -402,5 +403,27 @@ mod tests {
     fn slice_debug() {
         let storage = DenseSliceStorage::new(&[0.0, 0.25, 0.5, 0.75, 1.0]);
         assert_eq!(format!("{:?}", storage), "[0.0, 0.25, 0.5, 0.75, 1.0]");
+    }
+
+    #[test]
+    fn array_vec_try_from_iter_reports_the_first_item_that_does_not_fit() {
+        let error =
+            DenseArrayVecStorage::<f32, 2>::try_from_iter([1.0, 2.0, 3.0, 4.0]).unwrap_err();
+
+        assert!(matches!(
+            error,
+            DenseArrayVecStorageError::StorageExceeded { excess: 1 }
+        ));
+    }
+
+    #[test]
+    fn array_vec_try_from_iter_ends_for_an_iterator_without_an_end() {
+        let error =
+            DenseArrayVecStorage::<f32, 4>::try_from_iter(core::iter::repeat(1.0)).unwrap_err();
+
+        assert!(matches!(
+            error,
+            DenseArrayVecStorageError::StorageExceeded { excess: 1 }
+        ));
     }
 }

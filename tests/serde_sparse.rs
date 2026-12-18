@@ -283,7 +283,7 @@ fn sparse_array_vec_errors_on_deserialization_with_too_many_entries() {
     assert!(
         error
             .to_string()
-            .starts_with("storage capacity exceeded by 1"),
+            .starts_with("storage capacity exceeded by at least 1"),
         "{error}"
     );
 
@@ -298,7 +298,7 @@ fn sparse_array_vec_errors_on_deserialization_with_too_many_entries() {
     assert!(
         error
             .to_string()
-            .starts_with("storage capacity exceeded by 1"),
+            .starts_with("storage capacity exceeded by at least 1"),
         "{error}"
     );
 }
@@ -314,7 +314,7 @@ fn sparse_array_vec_reports_exceeded_capacity_before_an_order_error() {
     assert!(
         error
             .to_string()
-            .starts_with("storage capacity exceeded by 1"),
+            .starts_with("storage capacity exceeded by at least 1"),
         "{error}"
     );
 
@@ -340,7 +340,7 @@ fn sparse_array_vec_counts_stored_zeros_toward_the_capacity() {
     assert!(
         error
             .to_string()
-            .starts_with("storage capacity exceeded by 1"),
+            .starts_with("storage capacity exceeded by at least 1"),
         "{error}"
     );
 

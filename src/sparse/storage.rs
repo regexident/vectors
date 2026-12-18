@@ -424,9 +424,13 @@ pub enum SparseArrayVecStorageError<Idx> {
     /// The iterator yielded more entries than the storage's fixed capacity.
     ///
     /// Entries with a zero value do not use capacity, so they do not count.
-    #[error("storage capacity exceeded by {excess}")]
+    #[error("storage capacity exceeded by at least {excess}")]
     StorageExceeded {
-        /// The number of entries that could not be stored.
+        /// A lower bound of the number of entries that did not fit.
+        ///
+        /// The constructor stops at the first entry that does not fit. It does
+        /// not count the entries after it, so the real number of entries that
+        /// did not fit can be larger than `excess`.
         excess: usize,
     },
 }
@@ -514,13 +518,11 @@ where
     where
         I: IntoIterator<Item = (Idx, T)>,
     {
-        let mut iter = iter.into_iter();
-
         let mut indices = ArrayVec::<Idx, N>::new();
         let mut values = ArrayVec::<T, N>::new();
         let mut prev_index: Option<Idx> = None;
 
-        while let Some((index, value)) = iter.next() {
+        for (index, value) in iter {
             if let Some(prev) = prev_index {
                 if index <= prev {
                     return if index == prev {
@@ -537,10 +539,9 @@ where
             }
 
             if indices.is_full() {
-                // This entry and all later non-zero entries do not fit.
-                let excess = 1 + iter.filter(|(_, value)| !value.is_zero()).count();
-
-                return Err(SparseArrayVecStorageError::StorageExceeded { excess });
+                // This entry does not fit. The function does not read the
+                // entries after it, so it also ends for an iterator without an end.
+                return Err(SparseArrayVecStorageError::StorageExceeded { excess: 1 });
             }
 
             indices.push(index);
