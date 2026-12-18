@@ -24,7 +24,7 @@ Please make sure to add your changes to the appropriate categories:
 
 ### Changed
 
-- n/a
+- Breaking: the sparse `Add` and `Sub` take the right operand as `&Self`, as the dense operators and the sparse `MulAdd` do. Write `a + &b` in place of `a + b`.
 
 ### Deprecated
 
@@ -38,6 +38,7 @@ Please make sure to add your changes to the appropriate categories:
 
 - The iterators of the dense and sparse storages forward `size_hint`, so their `ExactSizeIterator` implementations follow the contract of that trait.
 - The sparse `TryFromIterator` of `SparseVecStorage` reserves the lower bound of the size hint, as `Vec::from_iter` does. An iterator with a large upper bound no longer panics with `capacity overflow`, and the storage releases the memory of the entries with a zero value.
+- The sparse `Mul` and `MulAdd` do not skip the products of the stored values for a zero factor. A stored NaN or infinity now gives NaN, as the dense operators do.
 
 ### Performance
 
