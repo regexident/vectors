@@ -20,6 +20,40 @@ Please make sure to add your changes to the appropriate categories:
 
 ### Added
 
+- n/a
+
+### Changed
+
+- n/a
+
+### Deprecated
+
+- n/a
+
+### Removed
+
+- n/a
+
+### Fixed
+
+- n/a
+
+### Performance
+
+- n/a
+
+### Security
+
+- n/a
+
+### Other
+
+- n/a
+
+## [0.5.0] - 2026-12-18
+
+### Added
+
 - `DenseSlice`, a dense vector that borrows a `&[T]` and gives read access only, with its storage `DenseSliceStorage`. The vector is `Copy` and does not need `std` or `alloc`. `DenseSlice::from_slice` is a `const fn`, so a `static` item can contain the vector.
 - `as_slice` on each dense vector, which gives a `DenseSlice` of the same components without a copy.
 - `DenseSlice::to_vec`, which copies the components into a `DenseVec`. It requires the feature `alloc`.
@@ -45,6 +79,7 @@ Please make sure to add your changes to the appropriate categories:
 - Breaking: `squared_distance` and `distance` of a sparse vector no longer convert a right operand such as `&&SparseVec`, `&Box<SparseVec>`, or `&Rc<SparseVec>` to `&SparseVec`. The compiler reports that a trait bound is not satisfied. To correct your code, give one direct reference to the vector. If `candidate` is a `&SparseVec`, give `candidate` instead of `&candidate`. If `candidate` is a `&&SparseVec`, give `*candidate`. If `boxed` is a `Box<SparseVec>`, give `&*boxed` instead of `&boxed`.
 - Breaking: `Index` requires the new trait `ToUsize`. To correct your code, implement `ToUsize` for each custom index type.
 - Breaking: `squared_distance` and `distance` of a dense vector and a sparse vector require `Idx: Index` instead of `Idx: Into<usize>`. To correct generic code, add the bound `Idx: Index`. To correct your code for a custom index type, implement `Index` for it.
+- Breaking: `inner_join` requires that the merge function implements `Fn(Idx, &T, &T) -> T`. Before, only the iteration of the returned `InnerJoin` required this bound. To correct generic code, add this bound to the type of the merge function.
 - Updated dependencies:
   - `criterion` from `0.5` to `0.7`
 
@@ -62,6 +97,7 @@ Please make sure to add your changes to the appropriate categories:
 - `dot` of a dense vector and a sparse vector panicked in a debug build if the dense vector had more components than the maximum value of the index type, for example 256 components with a `u8` index.
 - `dot` of a dense vector and a sparse vector and `squared_distance` of a dense vector and a sparse vector now both panic if a custom sparse storage gives different numbers of indices and values. Before, `dot` stopped at the shorter slice and gave a result without an error.
 - `squared_distance` and `distance` of a dense vector and a sparse vector did not compile with `u32` or `u64` indices.
+- `inner_join` gave the right value first and the left value second to the merge function if the right input had fewer entries than the left input. The merge function now always gets the left value first.
 
 ### Performance
 
