@@ -1,6 +1,6 @@
 use num_traits::Num;
 
-use crate::common::{assert_same_length, dot_mixed};
+use crate::common::{assert_same_length, dot_mixed, sum_products};
 use crate::dense::DenseVector as _;
 use crate::sparse::{GenericSparseVec, SparseStorage, SparseVector as _};
 use crate::{Dot, Index, Value};
@@ -22,10 +22,8 @@ where
         let lhs_slice = self.storage.values();
         let rhs_slice = rhs.storage.values();
         assert_same_length(lhs_slice.len(), rhs_slice.len());
-        lhs_slice
-            .iter()
-            .zip(rhs_slice.iter())
-            .fold(T::zero(), |sum, (lhs, rhs)| sum + ((*lhs) * (*rhs)))
+
+        sum_products(lhs_slice, rhs_slice)
     }
 }
 

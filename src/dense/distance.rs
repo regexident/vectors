@@ -1,6 +1,6 @@
 use num_traits::Signed;
 
-use crate::common::{assert_same_length, squared_distance_mixed};
+use crate::common::{assert_same_length, squared_distance_mixed, sum_squared_differences};
 use crate::sparse::{GenericSparseVec, SparseStorage};
 use crate::{Distance, Index};
 
@@ -24,13 +24,8 @@ where
         let lhs_slice = self.storage.values();
         let rhs_slice = rhs.storage.values();
         assert_same_length(lhs_slice.len(), rhs_slice.len());
-        lhs_slice
-            .iter()
-            .zip(rhs_slice.iter())
-            .fold(T::zero(), |sum, (lhs, rhs)| {
-                let delta = *lhs - *rhs;
-                sum + (delta * delta)
-            })
+
+        sum_squared_differences(lhs_slice, rhs_slice)
     }
 }
 
