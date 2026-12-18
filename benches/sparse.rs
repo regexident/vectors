@@ -246,6 +246,14 @@ fn add_sparse_benches(
         bencher.iter(|| black_box(sv_a.clone() * 2.0))
     });
 
+    group.bench_function("mul_assign", |bencher| {
+        bencher.iter(|| {
+            let mut scaled = sv_a.clone();
+            scaled *= 2.0;
+            black_box(scaled)
+        })
+    });
+
     group.bench_function("mul_add", |bencher| {
         bencher.iter(|| black_box(sv_a.clone().mul_add(2.0, &sv_b)))
     });

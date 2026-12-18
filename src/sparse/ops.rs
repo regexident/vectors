@@ -1,10 +1,12 @@
-use std::ops::{Add, Mul, Sub};
+use std::ops::{Add, Mul, MulAssign, Sub};
 
 use num_traits::{MulAdd, Zero};
 
 use crate::{
     Index,
-    sparse::{FromCanonicalPairs, Join, SparseVector, TryFromCanonicalPairs, outer_join},
+    sparse::{
+        FromCanonicalPairs, Join, SparseStorageMut, SparseVector, TryFromCanonicalPairs, outer_join,
+    },
 };
 
 use super::{GenericSparseVec, SparseStorage};
@@ -351,6 +353,40 @@ where
     }
 }
 
+/// Scales the stored values of the vector in place.
+///
+/// This operator does not allocate, unless a product is zero. A product of two
+/// non-zero values can be zero because of an underflow. The storage does not
+/// keep zero values, so the operator then builds the storage again without
+/// them.
+impl<Idx, T, S> MulAssign<T> for GenericSparseVec<Idx, T, S>
+where
+    Idx: Index,
+    T: Copy + Mul<Output = T> + Zero,
+    S: SparseStorageMut<Idx, T> + FromCanonicalPairs<Idx, T>,
+{
+    fn mul_assign(&mut self, rhs: T) {
+        let mut has_zero = false;
+
+        for value in self.storage.values_mut() {
+            *value = rhs * *value;
+            has_zero |= value.is_zero();
+        }
+
+        if has_zero {
+            let entries = self
+                .storage
+                .indices()
+                .iter()
+                .copied()
+                .zip(self.storage.values().iter().copied())
+                .filter(|(_, value)| !value.is_zero());
+
+            self.storage = S::from_canonical_pairs(entries);
+        }
+    }
+}
+
 // MARK: MulAdd
 
 /// Computes `self * a + b` for sparse vectors.
@@ -598,5 +634,45 @@ mod tests {
         assert_eq!(sum.len(), 4);
         assert_eq!(a.clone().checked_sub(&b).unwrap().len(), 4);
         assert_eq!(a.checked_mul_add(2.0, &b).unwrap().len(), 4);
+    }
+
+    #[test]
+    fn mul_assign_scales_the_values_in_place() {
+        let mut scaled = vector(&[(0, 1.0), (3, -2.0)]);
+
+        scaled *= 3.0;
+
+        assert_eq!(entries(scaled), [(0, 3.0), (3, -6.0)]);
+    }
+
+    #[test]
+    fn mul_assign_removes_the_values_that_underflow_to_zero() {
+        let mut scaled = vector(&[(0, 1e-200), (1, 1.0), (4, 1e-200)]);
+
+        scaled *= 1e-200;
+
+        assert_eq!(entries(scaled), [(1, 1e-200)]);
+    }
+
+    #[test]
+    fn mul_assign_with_a_zero_factor_keeps_non_finite_products() {
+        let mut scaled = vector(&[(0, 2.0), (1, f64::NAN)]);
+
+        scaled *= 0.0;
+
+        let scaled = entries(scaled);
+        assert_eq!(scaled.len(), 1);
+        assert_eq!(scaled[0].0, 1);
+        assert!(scaled[0].1.is_nan());
+    }
+
+    #[test]
+    fn mul_assign_gives_the_result_of_mul() {
+        let vector = vector(&[(0, 1.5), (2, -0.25), (9, 4.0)]);
+        let mut assigned = vector.clone();
+
+        assigned *= -2.0;
+
+        assert_eq!(assigned, vector * -2.0);
     }
 }
