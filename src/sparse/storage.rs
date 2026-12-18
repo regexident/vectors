@@ -6,6 +6,8 @@ use num_traits::Zero;
 use thiserror::Error;
 
 #[cfg(feature = "alloc")]
+use crate::common::shrink_grown_buffer;
+#[cfg(feature = "alloc")]
 use crate::common::shrink_reserved_buffers;
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
@@ -15,7 +17,7 @@ use crate::{FromIteratorLossy, Index, TryFromIterator};
 
 #[cfg(feature = "alloc")]
 use super::SparseVecIntoIter;
-use super::util::canonicalize_entries;
+use super::util::{canonicalize_entries, compact_last_of_runs};
 
 use super::{SparseArrayVecIntoIter, SparseSliceIter};
 
@@ -306,12 +308,47 @@ where
     where
         I: IntoIterator<Item = (Idx, T)>,
     {
-        let (mut indices, mut values): (Vec<Idx>, Vec<T>) = iter.into_iter().unzip();
-        let len = canonicalize_entries(&mut indices, &mut values, true);
-        indices.truncate(len);
-        values.truncate(len);
-        indices.shrink_to_fit();
-        values.shrink_to_fit();
+        let iter = iter.into_iter();
+
+        // The upper bound of the size hint is not a safe reservation, because
+        // the iterator can have many more items than the storage keeps. The
+        // pairs go into the two final buffers at once, so the input with
+        // non-decreasing indices needs no other buffer.
+        let (lower, _) = iter.size_hint();
+        let mut indices: Vec<Idx> = Vec::with_capacity(lower);
+        let mut values: Vec<T> = Vec::with_capacity(lower);
+        let mut is_sorted = true;
+
+        for (index, value) in iter {
+            is_sorted &= indices.last().is_none_or(|last| *last <= index);
+            indices.push(index);
+            values.push(value);
+        }
+
+        if !is_sorted {
+            // The sort is stable, so the last pair of an index in the input is
+            // the last pair of its run after the sort. The sort needs the
+            // pairs in one buffer. The method `drain` keeps the capacity of
+            // the two buffers, so they take the sorted pairs back without a
+            // new allocation.
+            let mut pairs: Vec<(Idx, T)> = indices.drain(..).zip(values.drain(..)).collect();
+
+            pairs.sort_by_key(|pair| pair.0);
+
+            for (index, value) in pairs {
+                indices.push(index);
+                values.push(value);
+            }
+        }
+
+        let kept = compact_last_of_runs(&mut indices, &mut values);
+
+        indices.truncate(kept);
+        values.truncate(kept);
+
+        shrink_grown_buffer(&mut indices);
+        shrink_grown_buffer(&mut values);
+
         Self { indices, values }
     }
 }
@@ -519,24 +556,64 @@ where
     Idx: Ord + Copy,
     T: Zero + PartialEq + Clone,
 {
+    /// Constructs the storage from the first `N` pairs of `iter`.
+    ///
+    /// The pairs after the first `N` are discarded. The last pair of an index
+    /// wins, and an index whose last value is zero is removed.
+    ///
+    /// If the indices of the pairs are non-decreasing, the function works in
+    /// place and needs no scratch space. Otherwise it uses
+    /// `size_of::<usize>() * N` more bytes of stack.
     fn from_iter_lossy<I>(iter: I) -> Self
     where
         I: IntoIterator<Item = (Idx, T)>,
     {
         let mut indices = ArrayVec::<Idx, N>::new();
         let mut values = ArrayVec::<T, N>::new();
+        let mut is_sorted = true;
 
         for (index, value) in iter.into_iter().take(N) {
+            is_sorted &= indices.last().is_none_or(|last| *last <= index);
             indices.push(index);
             values.push(value);
         }
 
-        let len = canonicalize_entries(indices.as_mut_slice(), values.as_mut_slice(), true);
+        let len = if is_sorted {
+            compact_last_of_runs(indices.as_mut_slice(), values.as_mut_slice())
+        } else {
+            canonicalize_with_scratch(&mut indices, &mut values)
+        };
+
         indices.truncate(len);
         values.truncate(len);
 
         Self { indices, values }
     }
+}
+
+/// Canonicalizes entries of any order and returns the number of kept entries.
+///
+/// The array of `N` positions is the scratch space of `canonicalize_entries`.
+/// It lives in this function, which the compiler does not inline, so a caller
+/// that does not call this function does not reserve stack for the array.
+#[inline(never)]
+fn canonicalize_with_scratch<Idx, T, const N: usize>(
+    indices: &mut ArrayVec<Idx, N>,
+    values: &mut ArrayVec<T, N>,
+) -> usize
+where
+    Idx: Ord + Copy,
+    T: Zero + PartialEq + Clone,
+{
+    let mut positions = [0_usize; N];
+    let count = indices.len();
+
+    canonicalize_entries(
+        indices.as_mut_slice(),
+        values.as_mut_slice(),
+        &mut positions[..count],
+        true,
+    )
 }
 
 impl<Idx, T, const N: usize> FromCanonicalPairs<Idx, T> for SparseArrayVecStorage<Idx, T, N>
@@ -1040,5 +1117,53 @@ mod tests {
             error,
             SparseArrayVecStorageError::StorageExceeded { excess: 1 }
         );
+    }
+
+    #[test]
+    fn vec_from_iter_lossy_keeps_the_last_value_of_each_index() {
+        let storage = SparseVecStorage::<u32, i32>::from_iter_lossy([
+            (4, 40),
+            (2, 20),
+            (4, 41),
+            (2, 21),
+            (9, 90),
+        ]);
+
+        assert_eq!(storage.indices(), [2, 4, 9]);
+        assert_eq!(storage.values(), [21, 41, 90]);
+    }
+
+    #[test]
+    fn array_vec_from_iter_lossy_keeps_the_last_value_of_each_index() {
+        let storage = SparseArrayVecStorage::<u32, i32, 8>::from_iter_lossy([
+            (4, 40),
+            (2, 20),
+            (4, 41),
+            (2, 21),
+            (9, 90),
+        ]);
+
+        assert_eq!(storage.indices(), [2, 4, 9]);
+        assert_eq!(storage.values(), [21, 41, 90]);
+    }
+
+    #[test]
+    fn from_iter_lossy_removes_an_index_with_a_last_zero_value() {
+        let vec_storage = SparseVecStorage::<u32, i32>::from_iter_lossy([(3, 5), (1, 7), (3, 0)]);
+        let array_storage =
+            SparseArrayVecStorage::<u32, i32, 4>::from_iter_lossy([(3, 5), (1, 7), (3, 0)]);
+
+        assert_eq!(vec_storage.indices(), [1]);
+        assert_eq!(vec_storage.values(), [7]);
+        assert_eq!(array_storage.indices(), [1]);
+        assert_eq!(array_storage.values(), [7]);
+    }
+
+    #[test]
+    fn vec_from_iter_lossy_accepts_sorted_input() {
+        let storage = SparseVecStorage::<u32, i32>::from_iter_lossy([(1, 0), (2, 20), (5, 50)]);
+
+        assert_eq!(storage.indices(), [2, 5]);
+        assert_eq!(storage.values(), [20, 50]);
     }
 }

@@ -136,6 +136,18 @@ pub(crate) fn shrink_reserved_buffers<A, B>(indices: &mut Vec<A>, values: &mut V
     }
 }
 
+/// Releases all unused capacity of a buffer that grew by pushing.
+///
+/// A buffer that grew by doubling can have up to half of its capacity unused,
+/// so the function always shrinks it. The same applies to a buffer that
+/// received only the entries that passed a filter, because nothing bounds its
+/// unused capacity. Use `shrink_reserved_buffers` for a buffer that the
+/// constructor reserved from a size hint.
+#[cfg(feature = "alloc")]
+pub(crate) fn shrink_grown_buffer<T>(buffer: &mut Vec<T>) {
+    buffer.shrink_to_fit();
+}
+
 #[cfg(all(test, feature = "std"))]
 mod tests {
     use super::*;

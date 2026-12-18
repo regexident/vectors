@@ -50,8 +50,8 @@ use crate::Index;
 use crate::TryFromIterator;
 use crate::Vector;
 
-/// Utility functions for sparse vector construction (e.g., splitting
-/// sorted pairs into SoA storage).
+/// Functions that put `(index, value)` entries in canonical order: sorted by
+/// index, one entry for each index, and no zero values.
 pub mod util;
 
 mod common;
