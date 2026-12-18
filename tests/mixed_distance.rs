@@ -4,8 +4,6 @@
 use std::collections::BTreeMap;
 use std::fmt::Debug;
 
-use proptest::collection::{btree_map, vec};
-use proptest::prelude::*;
 use proptest::prop_assert_eq;
 use test_strategy::proptest;
 
@@ -13,21 +11,9 @@ use vectors::dense::DenseVec;
 use vectors::sparse::SparseVec;
 use vectors::{Distance, Index, TryFromIterator};
 
-/// A value for which all sums of squares are exact.
-fn value() -> impl Strategy<Value = f64> {
-    (-100_i8..100).prop_map(f64::from)
-}
+mod common;
 
-/// Dense components with a short length, or a length near the range of `u8`.
-fn components() -> impl Strategy<Value = Vec<f64>> {
-    prop_oneof![vec(value(), 0..16), vec(value(), 250..300)]
-}
-
-/// Entries with low and high indices, so that there are indices within and
-/// beyond each kind of dense length.
-fn entries() -> impl Strategy<Value = BTreeMap<u8, f64>> {
-    btree_map(prop_oneof![0_u8..32, 240_u8..], value(), 0..16)
-}
+use common::{components, entries};
 
 #[test]
 fn squared_distance_accepts_a_dense_vector_longer_than_the_range_of_the_index_type() {
