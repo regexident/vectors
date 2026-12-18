@@ -235,11 +235,11 @@ fn add_sparse_benches(
     });
 
     group.bench_function("add", |bencher| {
-        bencher.iter(|| black_box(sv_a.clone() + sv_b.clone()))
+        bencher.iter(|| black_box(sv_a.clone() + black_box(&sv_b)))
     });
 
     group.bench_function("sub", |bencher| {
-        bencher.iter(|| black_box(sv_a.clone() - sv_b.clone()))
+        bencher.iter(|| black_box(sv_a.clone() - black_box(&sv_b)))
     });
 
     group.bench_function("mul", |bencher| {
