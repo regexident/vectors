@@ -52,7 +52,7 @@ fn sparse_add_equals_dense_add(
     #[strategy(sparse_strategy())] a: SparseVec<usize, f64>,
     #[strategy(sparse_strategy())] b: SparseVec<usize, f64>,
 ) {
-    let sparse_result = a.clone() + b.clone();
+    let sparse_result = a.clone() + &b;
     let dense_a = to_dense(&a);
     let dense_b = to_dense(&b);
     let max_len = dense_a.len().max(dense_b.len());
@@ -69,7 +69,7 @@ fn sparse_sub_equals_dense_sub(
     #[strategy(sparse_strategy())] a: SparseVec<usize, f64>,
     #[strategy(sparse_strategy())] b: SparseVec<usize, f64>,
 ) {
-    let sparse_result = a.clone() - b.clone();
+    let sparse_result = a.clone() - &b;
     let dense_a = to_dense(&a);
     let dense_b = to_dense(&b);
     let max_len = dense_a.len().max(dense_b.len());
@@ -174,7 +174,7 @@ mod edge_cases {
         let dist: f64 = a.squared_distance(&b);
         assert_eq!(dot, 0.0);
         assert_eq!(dist, 0.0);
-        let sum = a + b;
+        let sum = a + &b;
         assert!(sum.is_empty());
     }
 

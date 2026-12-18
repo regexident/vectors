@@ -9,7 +9,7 @@ use crate::{
 
 use super::{GenericSparseVec, SparseStorage};
 
-impl<Idx, T, S> Add for GenericSparseVec<Idx, T, S>
+impl<Idx, T, S> Add<&Self> for GenericSparseVec<Idx, T, S>
 where
     Idx: Index,
     T: Copy + Add<Output = T> + Zero + PartialEq,
@@ -18,11 +18,7 @@ where
 {
     type Output = GenericSparseVec<Idx, T, S>;
 
-    fn add(self, rhs: Self) -> Self::Output {
-        if self.is_empty() {
-            return rhs;
-        }
-
+    fn add(self, rhs: &Self) -> Self::Output {
         if rhs.is_empty() {
             return self;
         }
@@ -44,7 +40,7 @@ where
     }
 }
 
-impl<Idx, T, S> Sub for GenericSparseVec<Idx, T, S>
+impl<Idx, T, S> Sub<&Self> for GenericSparseVec<Idx, T, S>
 where
     Idx: Index,
     T: Copy + Sub<Output = T> + Zero + PartialEq,
@@ -53,7 +49,7 @@ where
 {
     type Output = GenericSparseVec<Idx, T, S>;
 
-    fn sub(self, rhs: Self) -> Self::Output {
+    fn sub(self, rhs: &Self) -> Self::Output {
         if rhs.is_empty() {
             return self;
         }
