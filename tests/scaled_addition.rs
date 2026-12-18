@@ -320,6 +320,10 @@ impl vectors::FromUsize for UnrepresentableIndex {
     fn from_usize(value: usize) -> Self {
         Self(u8::try_from(value).unwrap())
     }
+
+    fn try_from_usize(value: usize) -> Option<Self> {
+        u8::try_from(value).ok().map(Self)
+    }
 }
 
 impl vectors::ToUsize for UnrepresentableIndex {

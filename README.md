@@ -197,7 +197,7 @@ assert_eq!(weights.values(), [1.0, -1.0, 2.0, 0.0, 1.0]);
 
 The index type of a sparse vector must implement the trait `vectors::Index`. The crate implements this trait for `u8`, `u16`, `u32`, `u64`, and `usize`.
 
-You can implement `Index` for your own type. The type must also implement `Copy`, `Ord`, `AddAssign`, `vectors::FromUsize`, `vectors::ToUsize`, and the traits `Zero` and `One` of the crate [`num-traits`](https://crates.io/crates/num-traits). These two traits also require `Add` and `Mul`.
+You can implement `Index` for your own type. The type must also implement `Copy`, `Ord`, `AddAssign`, `vectors::FromUsize` (both `from_usize` and `try_from_usize`), `vectors::ToUsize`, and the traits `Zero` and `One` of the crate [`num-traits`](https://crates.io/crates/num-traits). These two traits also require `Add` and `Mul`.
 
 ```rust
 use vectors::sparse::{SparseVec, SparseVector};
