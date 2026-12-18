@@ -6,6 +6,8 @@ use num_traits::Zero;
 use thiserror::Error;
 
 #[cfg(feature = "alloc")]
+use crate::common::shrink_reserved_buffers;
+#[cfg(feature = "alloc")]
 use alloc::vec::Vec;
 
 use crate::common::PARALLEL_SLICE_LENGTH_MISMATCH;
@@ -202,10 +204,14 @@ where
         I: IntoIterator<Item = (Idx, T)>,
     {
         let iter = iter.into_iter();
-        let (lo, hi) = iter.size_hint();
-        let cap = hi.unwrap_or(lo);
-        let mut indices = Vec::with_capacity(cap);
-        let mut values = Vec::with_capacity(cap);
+
+        // The upper bound of the size hint can be much larger than the number of
+        // entries that the storage keeps, for example when the iterator has a
+        // filter or when it skips the zero values. Thus only the lower bound is
+        // a safe reservation, as in `Vec::from_iter`.
+        let (lower, _) = iter.size_hint();
+        let mut indices = Vec::with_capacity(lower);
+        let mut values = Vec::with_capacity(lower);
         let mut prev_index: Option<Idx> = None;
 
         for (index, value) in iter {
@@ -225,6 +231,10 @@ where
                 values.push(value);
             }
         }
+
+        // The reservation counts the entries with a zero value, which the storage
+        // does not keep. Release the memory of the unused slots.
+        shrink_reserved_buffers(&mut indices, &mut values);
 
         Ok(Self { indices, values })
     }
@@ -847,5 +857,31 @@ mod tests {
 
         assert_eq!(storage.indices(), [1, 5, 7]);
         assert_eq!(storage.values(), [0.5, 2.0, 4.0]);
+    }
+
+    #[test]
+    fn vec_try_from_iter_releases_the_slots_of_zero_values() {
+        // The size hint of this iterator has the lower bound `1000`, but only
+        // every hundredth entry is not zero.
+        let entries =
+            (0_u32..1000).map(|index| (index, if index % 100 == 0 { 1.0_f32 } else { 0.0 }));
+        let storage = SparseVecStorage::<u32, f32>::try_from_iter(entries).unwrap();
+
+        assert_eq!(storage.len(), 10);
+        assert!(storage.indices.capacity() < 100);
+        assert!(storage.values.capacity() < 100);
+    }
+
+    #[test]
+    fn vec_try_from_iter_does_not_reserve_the_upper_bound() {
+        // The upper bound of the size hint is `usize::MAX`, but the iterator
+        // yields three entries.
+        let entries = (0_usize..usize::MAX)
+            .take_while(|&index| index < 3)
+            .map(|index| (index, 1.0_f64));
+        let storage = SparseVecStorage::<usize, f64>::try_from_iter(entries).unwrap();
+
+        assert_eq!(storage.indices(), [0, 1, 2]);
+        assert_eq!(storage.values(), [1.0, 1.0, 1.0]);
     }
 }

@@ -2,6 +2,9 @@ use std::ops::{Add, Mul, Sub};
 
 use num_traits::Zero;
 
+#[cfg(feature = "alloc")]
+use alloc::vec::Vec;
+
 use crate::Index;
 
 /// The panic message of a slice pair with different lengths, for example the
@@ -91,6 +94,33 @@ where
     // The entries that are left are beyond the dense slice, or they are not in
     // order. Each of them adds the square of its value.
     entries.fold(dense_sum, |sum, (_, value)| sum + *value * *value)
+}
+
+// MARK: Unused Buffer Capacity
+
+/// Releases the unused capacity of the two parallel buffers of a storage that
+/// the constructor reserved from a size hint.
+///
+/// A `Vec` releases unused capacity under one of two rules. Each rule has a
+/// function in this module, so a change to the policy has one place to go.
+///
+/// - A buffer that the constructor reserved from a size hint shrinks only if
+///   less than half of its capacity is in use. A shrink allocates a new block
+///   and copies the entries, so a buffer that is mostly full keeps its few
+///   unused slots. This function applies the rule.
+/// - A buffer that grew by doubling releases all of its unused capacity,
+///   because up to half of its capacity can be unused. The function
+///   `shrink_grown_buffer` applies the rule.
+///
+/// The function decides from `indices` for both buffers, so the two buffers
+/// always have the same capacity rule. The two buffers must have the same
+/// length and the same capacity.
+#[cfg(feature = "alloc")]
+pub(crate) fn shrink_reserved_buffers<A, B>(indices: &mut Vec<A>, values: &mut Vec<B>) {
+    if indices.len() < indices.capacity() / 2 {
+        indices.shrink_to_fit();
+        values.shrink_to_fit();
+    }
 }
 
 #[cfg(all(test, feature = "std"))]
