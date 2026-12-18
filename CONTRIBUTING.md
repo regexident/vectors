@@ -16,11 +16,11 @@ issue trackers, chatrooms, and mailing lists.
 
 3. Make sure your changes make the tests pass:
 
-    `$ cargo test`
+    `$ cargo test --all-features`
 
 4. Make sure your changes make the lints pass:
 
-    `$ cargo clippy` (`$ cargo install clippy`)
+    `$ cargo clippy --workspace --all-targets --all-features -- -D warnings` (`$ rustup component add clippy`)
 
 5. Make sure your changes follow the project's code style. (hint: `$ cargo fmt`)
 
