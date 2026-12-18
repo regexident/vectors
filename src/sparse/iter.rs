@@ -128,7 +128,7 @@ impl<Idx, T, const N: usize> ExactSizeIterator for SparseArrayVecIntoIter<Idx, T
 }
 
 #[cfg(all(test, feature = "std"))]
-mod test {
+mod tests {
     use arrayvec::ArrayVec;
 
     use super::*;
