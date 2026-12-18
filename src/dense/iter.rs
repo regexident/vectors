@@ -50,6 +50,11 @@ where
         self.index += Idx::one();
         Some((index, value))
     }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.inner.size_hint()
+    }
 }
 
 impl<Idx, I> ExactSizeIterator for Indexed<Idx, I>
@@ -57,9 +62,6 @@ where
     I: ExactSizeIterator,
     Self: Iterator,
 {
-    fn len(&self) -> usize {
-        self.inner.len()
-    }
 }
 
 // MARK: Slice Storage
@@ -103,6 +105,11 @@ where
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.inner.size_hint()
+    }
 }
 
 impl<'a, Idx, T> ExactSizeIterator for DenseSliceIter<'a, Idx, T>
@@ -110,9 +117,6 @@ where
     Idx: Index,
     T: Copy,
 {
-    fn len(&self) -> usize {
-        self.inner.len()
-    }
 }
 
 // MARK: Vec Storage
@@ -150,16 +154,17 @@ where
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.inner.size_hint()
+    }
 }
 
 #[cfg(feature = "alloc")]
-impl<Idx, T> ExactSizeIterator for DenseVecIntoIter<Idx, T>
-where
-    Indexed<Idx, VecIntoIter<T>>: Iterator<Item = (Idx, T)> + ExactSizeIterator,
+impl<Idx, T> ExactSizeIterator for DenseVecIntoIter<Idx, T> where
+    Indexed<Idx, VecIntoIter<T>>: Iterator<Item = (Idx, T)> + ExactSizeIterator
 {
-    fn len(&self) -> usize {
-        self.inner.len()
-    }
 }
 
 // MARK: ArrayVec Storage
@@ -196,16 +201,14 @@ where
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
-}
 
-impl<Idx, T, const N: usize> ExactSizeIterator for DenseArrayVecIntoIter<Idx, T, N>
-where
-    Idx: Index,
-{
-    fn len(&self) -> usize {
-        self.inner.len()
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.inner.size_hint()
     }
 }
+
+impl<Idx, T, const N: usize> ExactSizeIterator for DenseArrayVecIntoIter<Idx, T, N> where Idx: Index {}
 
 #[cfg(all(test, feature = "std"))]
 mod tests {
@@ -247,5 +250,41 @@ mod tests {
         let actual: Vec<(u32, f32)> = iter.collect();
         let expected = vec![(0, 0.1), (1, 0.2), (2, 0.3), (3, 0.4), (4, 0.5)];
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn indexed_size_hint_is_exact() {
+        let iter = Indexed::<u32, _>::from([0.1, 0.2, 0.3].into_iter());
+        assert_eq!(iter.size_hint(), (3, Some(3)));
+        assert_eq!(iter.len(), 3);
+    }
+
+    #[test]
+    fn slice_iter_size_hint_is_exact() {
+        let values = [0.1, 0.2, 0.3];
+        let mut iter = DenseSliceIter::<u32, f32>::new(values.iter());
+        assert_eq!(iter.size_hint(), (3, Some(3)));
+        iter.next();
+        assert_eq!(iter.size_hint(), (2, Some(2)));
+        assert_eq!(iter.len(), 2);
+    }
+
+    #[test]
+    fn vec_into_iter_size_hint_is_exact() {
+        let mut iter = DenseVecIntoIter::<u32, f32>::new(vec![0.1, 0.2, 0.3].into_iter());
+        assert_eq!(iter.size_hint(), (3, Some(3)));
+        iter.next();
+        assert_eq!(iter.size_hint(), (2, Some(2)));
+        assert_eq!(iter.len(), 2);
+    }
+
+    #[test]
+    fn array_vec_into_iter_size_hint_is_exact() {
+        let values = ArrayVec::<f32, 8>::from_iter([0.1, 0.2, 0.3]);
+        let mut iter = DenseArrayVecIntoIter::<u32, f32, 8>::new(values.into_iter());
+        assert_eq!(iter.size_hint(), (3, Some(3)));
+        iter.next();
+        assert_eq!(iter.size_hint(), (2, Some(2)));
+        assert_eq!(iter.len(), 2);
     }
 }

@@ -82,15 +82,15 @@ impl<Idx, T> Iterator for SparseVecIntoIter<Idx, T> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.inner.size_hint()
+    }
 }
 
 #[cfg(feature = "alloc")]
-impl<Idx, T> ExactSizeIterator for SparseVecIntoIter<Idx, T> {
-    #[inline]
-    fn len(&self) -> usize {
-        self.inner.len()
-    }
-}
+impl<Idx, T> ExactSizeIterator for SparseVecIntoIter<Idx, T> {}
 
 // MARK: ArrayVec Storage
 
@@ -118,14 +118,14 @@ impl<Idx, T, const N: usize> Iterator for SparseArrayVecIntoIter<Idx, T, N> {
     fn next(&mut self) -> Option<Self::Item> {
         self.inner.next()
     }
-}
 
-impl<Idx, T, const N: usize> ExactSizeIterator for SparseArrayVecIntoIter<Idx, T, N> {
     #[inline]
-    fn len(&self) -> usize {
-        self.inner.len()
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.inner.size_hint()
     }
 }
+
+impl<Idx, T, const N: usize> ExactSizeIterator for SparseArrayVecIntoIter<Idx, T, N> {}
 
 #[cfg(all(test, feature = "std"))]
 mod tests {
@@ -161,5 +161,37 @@ mod tests {
         let actual: Vec<(u32, f32)> = iter.collect();
         let expected = vec![(0, 0.1), (1, 0.2), (2, 0.3), (3, 0.4), (4, 0.5)];
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn slice_iter_size_hint_is_exact() {
+        let indices = [0_u32, 1, 2];
+        let values = [0.1_f32, 0.2, 0.3];
+        let iter = SparseSliceIter::new(indices.iter(), values.iter());
+        assert_eq!(iter.size_hint(), (3, Some(3)));
+        assert_eq!(iter.len(), 3);
+    }
+
+    #[test]
+    fn vec_into_iter_size_hint_is_exact() {
+        let mut iter = SparseVecIntoIter::new(
+            vec![0_u32, 1, 2].into_iter(),
+            vec![0.1_f32, 0.2, 0.3].into_iter(),
+        );
+        assert_eq!(iter.size_hint(), (3, Some(3)));
+        iter.next();
+        assert_eq!(iter.size_hint(), (2, Some(2)));
+        assert_eq!(iter.len(), 2);
+    }
+
+    #[test]
+    fn array_vec_into_iter_size_hint_is_exact() {
+        let indices = ArrayVec::<u32, 8>::from_iter([0, 1, 2]);
+        let values = ArrayVec::<f32, 8>::from_iter([0.1, 0.2, 0.3]);
+        let mut iter = SparseArrayVecIntoIter::new(indices.into_iter(), values.into_iter());
+        assert_eq!(iter.size_hint(), (3, Some(3)));
+        iter.next();
+        assert_eq!(iter.size_hint(), (2, Some(2)));
+        assert_eq!(iter.len(), 2);
     }
 }
