@@ -114,6 +114,22 @@ let v: SparseVec<usize, f64> = SparseVec::from(storage);
 assert_eq!(v.iter().collect::<Vec<_>>(), [(0, 1.0), (2, 3.0)]);
 ```
 
+## Sparse arithmetic with a fixed capacity
+
+The operators `+`, `-`, and `mul_add` of two sparse vectors give a vector with the entries of both operands. The union of the entries of two vectors that each fit in a capacity `N` can have up to `2 * N` entries. If the result does not fit in the storage, the operators panic. The methods `checked_add`, `checked_sub`, and `checked_mul_add` return an error instead. The storage `SparseVecStorage` can hold any number of entries, so it never reports an error.
+
+```rust
+use vectors::TryFromIterator;
+use vectors::sparse::{SparseArrayVec, SparseArrayVecStorageError};
+
+let a = SparseArrayVec::<u32, f64, 2>::try_from_iter([(0, 1.0), (2, 1.0)]).unwrap();
+let b = SparseArrayVec::<u32, f64, 2>::try_from_iter([(1, 1.0), (3, 1.0)]).unwrap();
+
+// The sum has four entries, but the capacity is two.
+let error = a.checked_add(&b).unwrap_err();
+assert_eq!(error, SparseArrayVecStorageError::StorageExceeded { excess: 1 });
+```
+
 ## Borrowed sparse vectors
 
 `SparseSlice` borrows a slice of indices and a slice of values. It gives read access only, and it does not need the feature `alloc`. The arithmetic operators do not accept it.
