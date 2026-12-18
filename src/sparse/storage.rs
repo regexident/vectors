@@ -61,6 +61,24 @@ fn debug_assert_strictly_increasing<Idx: Ord>(indices: &[Idx]) {
     );
 }
 
+/// Makes an empty `Vec` with room for the upper bound of a size hint.
+///
+/// The operators of this crate pass iterators with a filter. The lower bound
+/// of such an iterator is `0`, and a `Vec` that grows from it reallocates
+/// many times. The upper bound is the number of input pairs. If the memory
+/// manager cannot reserve the upper bound, the function reserves the lower
+/// bound only.
+#[cfg(feature = "alloc")]
+fn vec_for_size_hint<T>(lower: usize, upper: Option<usize>) -> Vec<T> {
+    let mut vec = Vec::new();
+
+    if vec.try_reserve_exact(upper.unwrap_or(lower)).is_err() {
+        vec.reserve_exact(lower);
+    }
+
+    vec
+}
+
 /// Backing storage for vector components.
 ///
 /// This trait gives read access to the indices and values. For mutable
@@ -275,9 +293,21 @@ where
     Idx: Ord + Copy,
 {
     fn from_canonical_pairs(iter: impl IntoIterator<Item = (Idx, T)>) -> Self {
-        let (indices, values): (Vec<Idx>, Vec<T>) = iter.into_iter().unzip();
+        let iter = iter.into_iter();
+        let (lower, upper) = iter.size_hint();
+        let mut indices = vec_for_size_hint(lower, upper);
+        let mut values = vec_for_size_hint(lower, upper);
+
+        for (index, value) in iter {
+            indices.push(index);
+            values.push(value);
+        }
 
         debug_assert_strictly_increasing(&indices);
+
+        // A filter in the iterator makes the upper bound larger than the number
+        // of pairs. Release the memory of the unused slots.
+        shrink_reserved_buffers(&mut indices, &mut values);
 
         Self { indices, values }
     }
@@ -867,5 +897,39 @@ mod tests {
 
         assert_eq!(storage.indices(), [0, 1, 2]);
         assert_eq!(storage.values(), [1.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn vec_from_canonical_pairs_keeps_no_slack_for_a_filtered_iterator() {
+        // The size hint of this iterator is `(0, Some(1000))`.
+        let pairs = (0_u32..1000)
+            .map(|index| (index, index as f32))
+            .filter(|(index, _)| index % 100 == 0);
+        let storage = SparseVecStorage::<u32, f32>::from_canonical_pairs(pairs);
+
+        assert_eq!(storage.len(), 10);
+        assert!(storage.indices.capacity() < 100);
+        assert!(storage.values.capacity() < 100);
+    }
+
+    #[test]
+    fn vec_from_canonical_pairs_reserves_the_exact_length_of_a_sized_iterator() {
+        let storage = SparseVecStorage::<u32, f32>::from_canonical_pairs(
+            (0_u32..1000).map(|index| (index, 1.0)),
+        );
+
+        assert_eq!(storage.len(), 1000);
+        assert_eq!(storage.indices.capacity(), 1000);
+        assert_eq!(storage.values.capacity(), 1000);
+    }
+
+    #[test]
+    fn vec_from_canonical_pairs_accepts_an_unbounded_size_hint() {
+        let pairs = (0_usize..usize::MAX)
+            .take_while(|&index| index < 3)
+            .map(|index| (index, 1.0_f64));
+        let storage = SparseVecStorage::<usize, f64>::from_canonical_pairs(pairs);
+
+        assert_eq!(storage.indices(), [0, 1, 2]);
     }
 }
