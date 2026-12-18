@@ -2,6 +2,8 @@
 
 use num_traits::Zero;
 
+use crate::common::PARALLEL_SLICE_LENGTH_MISMATCH;
+
 /// Sorts entries by index, deduplicates (keeping an arbitrary value for each index), drops zeros.
 /// Returns the number of kept entries (callers should use `indices[..ret]`, `values[..ret]`).
 ///
@@ -25,6 +27,10 @@ use num_traits::Zero;
 ///
 /// Phase 3 — Compact: swap kept region [len-kept, len) to the front [0, kept).
 /// ```
+///
+/// # Panics
+///
+/// Panics if `indices` and `values` have different lengths.
 #[must_use]
 pub fn canonicalize_entries<T, Idx>(
     indices: &mut [Idx],
@@ -35,6 +41,12 @@ where
     Idx: Ord + Copy,
     T: Zero + PartialEq + Clone,
 {
+    assert!(
+        indices.len() == values.len(),
+        "{}",
+        PARALLEL_SLICE_LENGTH_MISMATCH
+    );
+
     let len = indices.len();
     if len <= 1 {
         if len == 0 {
@@ -233,5 +245,37 @@ mod tests {
         assert_eq!(len, 1);
         assert_eq!(indices[0], 5);
         assert!(values[0] == 10 || values[0] == 20 || values[0] == 30);
+    }
+
+    #[test]
+    #[should_panic(expected = "parallel slice length mismatch")]
+    fn canonicalize_entries_panics_with_more_indices_than_values() {
+        let mut indices = [3_usize, 1, 2];
+        let mut values = [1.0_f64, 2.0];
+
+        let _ = canonicalize_entries(&mut indices, &mut values, true);
+    }
+
+    #[test]
+    #[should_panic(expected = "parallel slice length mismatch")]
+    fn canonicalize_entries_panics_with_more_values_than_indices() {
+        let mut indices = [3_usize];
+        let mut values = [1.0_f64, 2.0];
+
+        let _ = canonicalize_entries(&mut indices, &mut values, true);
+    }
+
+    #[test]
+    fn canonicalize_entries_leaves_the_slices_unchanged_on_a_length_mismatch() {
+        let mut indices = [3_usize, 1, 2];
+        let mut values = [1.0_f64, 2.0];
+
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            canonicalize_entries(&mut indices, &mut values, true)
+        }));
+
+        assert!(result.is_err());
+        assert_eq!(indices, [3, 1, 2]);
+        assert_eq!(values, [1.0, 2.0]);
     }
 }

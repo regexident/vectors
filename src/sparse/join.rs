@@ -90,6 +90,11 @@ where
 /// Returns an iterator yielding `(index, merged-value)` pairs in ascending
 /// index order. Indices present in only one side are merged via [`Join::Left`]
 /// or [`Join::Right`]; indices present in both yield [`Join::Both`].
+///
+/// # Panics
+///
+/// Panics if `left_i` and `left_v` have different lengths, or if `right_i` and
+/// `right_v` have different lengths.
 #[must_use]
 pub fn outer_join<'a, T, Idx, F>(
     left_i: &'a [Idx],
@@ -102,6 +107,17 @@ where
     Idx: Ord + Copy + 'a,
     F: Fn(Idx, Join<'a, T>) -> T,
 {
+    assert!(
+        left_i.len() == left_v.len(),
+        "{}",
+        PARALLEL_SLICE_LENGTH_MISMATCH
+    );
+    assert!(
+        right_i.len() == right_v.len(),
+        "{}",
+        PARALLEL_SLICE_LENGTH_MISMATCH
+    );
+
     OuterJoin {
         left_i,
         left_v,
@@ -398,5 +414,29 @@ mod tests {
 
         let inner = inner_join(&left_i, &left_v, &right_i, &right_v, inner_merge);
         assert_eq!(inner.size_hint(), (0, Some(3)));
+    }
+
+    #[test]
+    #[should_panic(expected = "parallel slice length mismatch")]
+    fn outer_join_panics_with_an_extra_left_value() {
+        let _ = outer_join(&[0_u32, 1], &[1, 2, 3], &[1_u32], &[4], outer_merge);
+    }
+
+    #[test]
+    #[should_panic(expected = "parallel slice length mismatch")]
+    fn outer_join_panics_with_a_missing_left_value() {
+        let _ = outer_join(&[0_u32, 1], &[1], &[1_u32], &[4], outer_merge);
+    }
+
+    #[test]
+    #[should_panic(expected = "parallel slice length mismatch")]
+    fn outer_join_panics_with_an_extra_right_value() {
+        let _ = outer_join(&[0_u32], &[1], &[1_u32], &[4, 5], outer_merge);
+    }
+
+    #[test]
+    #[should_panic(expected = "parallel slice length mismatch")]
+    fn outer_join_panics_with_a_missing_right_value() {
+        let _ = outer_join(&[0_u32], &[1], &[1_u32, 2], &[4], outer_merge);
     }
 }

@@ -22,9 +22,7 @@ where
     fn dot(&self, rhs: &GenericSparseVec<Idx, T, S2>) -> Self::Output {
         let (lhs_i, lhs_v) = (self.storage.indices(), self.storage.values());
         let (rhs_i, rhs_v) = (rhs.storage.indices(), rhs.storage.values());
-        if lhs_i.is_empty() || rhs_i.is_empty() {
-            return T::zero();
-        }
+
         if lhs_i.len() <= rhs_i.len() {
             dot_gallop(lhs_i, lhs_v, rhs_i, rhs_v)
         } else {
