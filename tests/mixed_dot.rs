@@ -4,46 +4,16 @@
 use std::collections::BTreeMap;
 use std::fmt::Debug;
 
-use proptest::collection::{btree_map, vec};
-use proptest::prelude::*;
 use proptest::prop_assert_eq;
 use test_strategy::proptest;
 
 use vectors::dense::DenseVec;
-use vectors::sparse::{GenericSparseVec, SparseStorage, SparseVec};
+use vectors::sparse::{GenericSparseVec, SparseVec};
 use vectors::{Dot, Index, TryFromIterator};
 
-/// A custom storage whose two slices can have different lengths.
-struct UncheckedStorage(&'static [u8], &'static [f64]);
+mod common;
 
-impl SparseStorage<u8, f64> for UncheckedStorage {
-    type Iter<'a> = std::iter::Empty<(u8, f64)>;
-    type IntoIter = std::iter::Empty<(u8, f64)>;
-
-    fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    fn indices(&self) -> &[u8] {
-        self.0
-    }
-
-    fn values(&self) -> &[f64] {
-        self.1
-    }
-
-    fn iter<'a>(&'a self) -> Self::Iter<'a> {
-        std::iter::empty()
-    }
-
-    fn into_iter(self) -> Self::IntoIter {
-        std::iter::empty()
-    }
-}
+use common::{UncheckedStorage, components, entries};
 
 #[test]
 #[should_panic(expected = "parallel slice length mismatch")]
@@ -78,22 +48,6 @@ fn dot_accepts_a_dense_vector_longer_than_the_range_of_the_index_type() {
         assert_eq!(dense.dot(&sparse), expected, "length {length}");
         assert_eq!(sparse.dot(&dense), expected, "length {length}");
     }
-}
-
-/// A value for which all sums of products are exact.
-fn value() -> impl Strategy<Value = f64> {
-    (-100_i8..100).prop_map(f64::from)
-}
-
-/// Dense components with a short length, or a length near the range of `u8`.
-fn components() -> impl Strategy<Value = Vec<f64>> {
-    prop_oneof![vec(value(), 0..16), vec(value(), 250..300)]
-}
-
-/// Entries with low and high indices, so that there are indices within and
-/// beyond each kind of dense length.
-fn entries() -> impl Strategy<Value = BTreeMap<u8, f64>> {
-    btree_map(prop_oneof![0_u8..32, 240_u8..], value(), 0..16)
 }
 
 #[proptest]

@@ -12,7 +12,11 @@ use test_strategy::proptest;
 use vectors::TryFromIterator;
 use vectors::dense::{DenseArrayVec, DenseSlice, DenseVec, DenseVector};
 use vectors::prelude::*;
-use vectors::sparse::{GenericSparseVec, SparseArrayVec, SparseSlice, SparseStorage, SparseVec};
+use vectors::sparse::{GenericSparseVec, SparseArrayVec, SparseSlice, SparseVec};
+
+mod common;
+
+use common::UncheckedStorage;
 
 /// The bits of the components.
 fn bits(values: &[f64]) -> Vec<u64> {
@@ -249,38 +253,6 @@ fn add_scaled_assign_of_a_sparse_vector_changes_only_the_stored_components() {
     left.add_scaled_assign(f64::INFINITY, &right);
 
     assert_eq!(left.values(), [1.0, f64::INFINITY, 3.0]);
-}
-
-/// A custom storage whose two slices can have different lengths.
-struct UncheckedStorage(&'static [u8], &'static [f64]);
-
-impl SparseStorage<u8, f64> for UncheckedStorage {
-    type Iter<'a> = std::iter::Empty<(u8, f64)>;
-    type IntoIter = std::iter::Empty<(u8, f64)>;
-
-    fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    fn indices(&self) -> &[u8] {
-        self.0
-    }
-
-    fn values(&self) -> &[f64] {
-        self.1
-    }
-
-    fn iter<'a>(&'a self) -> Self::Iter<'a> {
-        std::iter::empty()
-    }
-
-    fn into_iter(self) -> Self::IntoIter {
-        std::iter::empty()
-    }
 }
 
 #[test]
