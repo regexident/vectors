@@ -6,7 +6,7 @@ use crate::common::squared_distance_mixed;
 use crate::dense::{DenseStorage, GenericDenseVec};
 use crate::{Distance, Index};
 
-use super::{GenericSparseVec, SparseStorage};
+use super::{GenericSparseVec, Join, SparseStorage, outer_join};
 
 impl<Idx, T, S, S2> Distance<GenericSparseVec<Idx, T, S2>> for GenericSparseVec<Idx, T, S>
 where
@@ -18,31 +18,22 @@ where
     type Output = T;
 
     fn squared_distance(&self, rhs: &GenericSparseVec<Idx, T, S2>) -> Self::Output {
-        let (left_i, left_v) = (self.storage.indices(), self.storage.values());
-        let (right_i, right_v) = (rhs.storage.indices(), rhs.storage.values());
+        outer_join(
+            self.storage.indices(),
+            self.storage.values(),
+            rhs.storage.indices(),
+            rhs.storage.values(),
+            |_index, join| match join {
+                Join::Left(left) => *left * *left,
+                Join::Right(right) => *right * *right,
+                Join::Both(left, right) => {
+                    let delta = *left - *right;
 
-        let mut result = T::zero();
-        let mut left_pos = 0;
-        let mut right_pos = 0;
-
-        while left_pos < left_i.len() || right_pos < right_i.len() {
-            if right_pos >= right_i.len()
-                || (left_pos < left_i.len() && left_i[left_pos] < right_i[right_pos])
-            {
-                result = result + left_v[left_pos] * left_v[left_pos];
-                left_pos += 1;
-            } else if left_pos >= left_i.len() || right_i[right_pos] < left_i[left_pos] {
-                result = result + right_v[right_pos] * right_v[right_pos];
-                right_pos += 1;
-            } else {
-                let d = left_v[left_pos] - right_v[right_pos];
-                result = result + d * d;
-                left_pos += 1;
-                right_pos += 1;
-            }
-        }
-
-        result
+                    delta * delta
+                }
+            },
+        )
+        .fold(T::zero(), |sum, (_, square)| sum + square)
     }
 }
 
