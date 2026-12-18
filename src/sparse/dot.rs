@@ -104,11 +104,10 @@ where
         // so this access is in-bounds.
         let current = unsafe { *large_i.get_unchecked(cursor) };
         if current == target {
-            assert!(k < small_v.len());
-            assert!(cursor < large_v.len());
-            // SAFETY: Both `k` and `cursor` are in-bounds — `k` is bounded by the
-            // loop, `cursor` by the prior `cursor < n` check. `small_v` and `large_v`
-            // are parallel slices to `small_i`/`large_i`, so lengths match.
+            // SAFETY: `k < small_i.len()` by the loop range, and
+            // `small_i.len() == small_v.len()` by the assertion at the start.
+            // `cursor < large_i.len()` by the check above, and
+            // `large_i.len() == large_v.len()` by the assertion at the start.
             sum = sum + (unsafe { *small_v.get_unchecked(k) * *large_v.get_unchecked(cursor) });
             cursor += 1;
             continue;
@@ -119,11 +118,10 @@ where
 
         // INVARIANT: large_i[cursor] < target.
         if let Some(pos) = galloping_seek(large_i, &mut cursor, target) {
-            assert!(k < small_v.len());
-            assert!(pos < large_v.len());
-            // SAFETY: Both `k` and `pos` are in-bounds — `k` is bounded by the
-            // loop and `pos` was returned by `galloping_seek` which guarantees
-            // `pos < large.len()`.
+            // SAFETY: `k < small_i.len() == small_v.len()` by the loop range and
+            // the assertion at the start. `pos < large_i.len()` because
+            // `galloping_seek` returns a position in `large_i`, and
+            // `large_i.len() == large_v.len()` by the assertion at the start.
             sum = sum + (unsafe { *small_v.get_unchecked(k) * *large_v.get_unchecked(pos) });
         }
     }
