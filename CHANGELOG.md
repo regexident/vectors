@@ -36,11 +36,12 @@ Please make sure to add your changes to the appropriate categories:
 
 ### Fixed
 
-- n/a
+- The iterators of the dense and sparse storages forward `size_hint`, so their `ExactSizeIterator` implementations follow the contract of that trait.
+- The sparse `TryFromIterator` of `SparseVecStorage` reserves the lower bound of the size hint, as `Vec::from_iter` does. An iterator with a large upper bound no longer panics with `capacity overflow`, and the storage releases the memory of the entries with a zero value.
 
 ### Performance
 
-- n/a
+- The `FromCanonicalPairs` constructor of `SparseVecStorage` reserves the upper bound of the size hint and releases unused memory. The sparse operators `+`, `-`, `*`, and `mul_add` allocate once for the result and no longer keep memory for entries that they drop.
 
 ### Security
 
