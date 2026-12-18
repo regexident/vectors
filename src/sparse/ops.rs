@@ -87,10 +87,6 @@ where
     type Output = GenericSparseVec<Idx, T, S>;
 
     fn mul(self, rhs: T) -> Self::Output {
-        if rhs == T::zero() {
-            return Self::Output::from(S::from_canonical_pairs([]));
-        }
-
         let items = self
             .storage
             .into_iter()
@@ -113,7 +109,7 @@ where
     type Output = GenericSparseVec<Idx, T, S>;
 
     fn mul_add(self, a: T, b: &Self) -> Self::Output {
-        if self.is_empty() || a == T::zero() {
+        if self.is_empty() {
             return b.clone();
         }
 
@@ -134,5 +130,51 @@ where
         );
 
         Self::Output::from(S::from_canonical_pairs(items.filter(|(_, v)| !v.is_zero())))
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod tests {
+    use num_traits::MulAdd;
+
+    use crate::{
+        FromIteratorLossy,
+        sparse::{SparseVec, SparseVector},
+    };
+
+    fn vector(entries: &[(u32, f64)]) -> SparseVec<u32, f64> {
+        SparseVec::from_iter_lossy(entries.iter().copied())
+    }
+
+    fn entries(vector: SparseVec<u32, f64>) -> Vec<(u32, f64)> {
+        SparseVector::into_iter(vector).collect()
+    }
+
+    #[test]
+    fn mul_by_zero_keeps_non_finite_products() {
+        let product = entries(vector(&[(0, 2.0), (1, f64::NAN), (2, f64::INFINITY)]) * 0.0);
+
+        assert_eq!(product.len(), 2);
+        assert_eq!(product[0].0, 1);
+        assert!(product[0].1.is_nan());
+        assert_eq!(product[1].0, 2);
+        assert!(product[1].1.is_nan());
+    }
+
+    #[test]
+    fn mul_by_zero_of_finite_values_is_empty() {
+        let product = vector(&[(0, 2.0), (3, -1.0)]) * 0.0;
+
+        assert!(product.is_empty());
+    }
+
+    #[test]
+    fn mul_add_with_zero_factor_keeps_non_finite_products() {
+        let sum = entries(vector(&[(0, 2.0), (1, f64::NAN)]).mul_add(0.0, &vector(&[(2, 1.0)])));
+
+        assert_eq!(sum.len(), 2);
+        assert_eq!(sum[0].0, 1);
+        assert!(sum[0].1.is_nan());
+        assert_eq!(sum[1], (2, 1.0));
     }
 }
