@@ -20,7 +20,8 @@ Please make sure to add your changes to the appropriate categories:
 
 ### Added
 
-- n/a
+- Add `TryFromCanonicalPairs`, a fallible form of `FromCanonicalPairs` that returns an error if the storage cannot hold all pairs. The storages `SparseVecStorage` and `SparseArrayVecStorage` implement it.
+- Add `checked_add`, `checked_sub`, and `checked_mul_add` for sparse vectors. They return an error if the result does not fit in the storage.
 
 ### Changed
 
@@ -39,6 +40,7 @@ Please make sure to add your changes to the appropriate categories:
 - The iterators of the dense and sparse storages forward `size_hint`, so their `ExactSizeIterator` implementations follow the contract of that trait.
 - The sparse `TryFromIterator` of `SparseVecStorage` reserves the lower bound of the size hint, as `Vec::from_iter` does. An iterator with a large upper bound no longer panics with `capacity overflow`, and the storage releases the memory of the entries with a zero value.
 - The sparse `Mul` and `MulAdd` do not skip the products of the stored values for a zero factor. A stored NaN or infinity now gives NaN, as the dense operators do.
+- The sparse `Add`, `Sub`, and `MulAdd` of a `SparseArrayVec` panic if the result has more entries than the capacity. In earlier versions, they silently dropped the entries with the largest indices.
 
 ### Performance
 
