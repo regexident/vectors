@@ -61,6 +61,35 @@ fn debug_assert_strictly_increasing<Idx: Ord>(indices: &[Idx]) {
     );
 }
 
+/// The fallible form of [`FromCanonicalPairs`].
+///
+/// The caller must give pairs that satisfy the invariants of
+/// [`FromCanonicalPairs`]. If the storage cannot hold all pairs, the function
+/// returns an error and does not discard pairs without a signal.
+///
+/// [`SparseVecStorage`] can hold any number of pairs, so its error type is
+/// [`Infallible`](core::convert::Infallible). [`SparseArrayVecStorage`] returns
+/// [`SparseArrayVecStorageError::StorageExceeded`] if the pairs do not fit in
+/// the capacity `N`.
+pub trait TryFromCanonicalPairs<Idx, T>: Sized {
+    /// The type that the function returns if the storage cannot hold all pairs.
+    type Error;
+
+    /// Constructs `Self` from canonical `(index, value)` pairs, or returns an
+    /// error if the storage cannot hold all of them.
+    ///
+    /// # Errors
+    ///
+    /// For [`SparseArrayVecStorage`], returns
+    /// [`SparseArrayVecStorageError::StorageExceeded`] if the iterator yields
+    /// more pairs than the capacity `N`. For [`SparseVecStorage`], the error
+    /// type is [`Infallible`](core::convert::Infallible), so the function never
+    /// returns an error.
+    fn try_from_canonical_pairs(
+        iter: impl IntoIterator<Item = (Idx, T)>,
+    ) -> Result<Self, Self::Error>;
+}
+
 /// Makes an empty `Vec` with room for the upper bound of a size hint.
 ///
 /// The operators of this crate pass iterators with a filter. The lower bound
@@ -314,6 +343,20 @@ where
 }
 
 #[cfg(feature = "alloc")]
+impl<Idx, T> TryFromCanonicalPairs<Idx, T> for SparseVecStorage<Idx, T>
+where
+    Idx: Ord + Copy,
+{
+    type Error = core::convert::Infallible;
+
+    fn try_from_canonical_pairs(
+        iter: impl IntoIterator<Item = (Idx, T)>,
+    ) -> Result<Self, Self::Error> {
+        Ok(Self::from_canonical_pairs(iter))
+    }
+}
+
+#[cfg(feature = "alloc")]
 impl<Idx, T> fmt::Debug for SparseVecStorage<Idx, T>
 where
     Idx: fmt::Debug + Copy + Index,
@@ -511,6 +554,36 @@ where
         debug_assert_strictly_increasing(&indices);
 
         Self { indices, values }
+    }
+}
+
+impl<Idx, T, const N: usize> TryFromCanonicalPairs<Idx, T> for SparseArrayVecStorage<Idx, T, N>
+where
+    Idx: Ord + Copy,
+{
+    type Error = SparseArrayVecStorageError<Idx>;
+
+    /// Returns [`SparseArrayVecStorageError::StorageExceeded`] if the iterator
+    /// yields more pairs than the capacity `N`. The field `excess` of the error
+    /// is a lower bound of the number of pairs that did not fit.
+    fn try_from_canonical_pairs(
+        iter: impl IntoIterator<Item = (Idx, T)>,
+    ) -> Result<Self, Self::Error> {
+        let mut indices = ArrayVec::<Idx, N>::new();
+        let mut values = ArrayVec::<T, N>::new();
+
+        for (index, value) in iter {
+            if indices.is_full() {
+                return Err(SparseArrayVecStorageError::StorageExceeded { excess: 1 });
+            }
+
+            indices.push(index);
+            values.push(value);
+        }
+
+        debug_assert_strictly_increasing(&indices);
+
+        Ok(Self { indices, values })
     }
 }
 
@@ -931,5 +1004,41 @@ mod tests {
         let storage = SparseVecStorage::<usize, f64>::from_canonical_pairs(pairs);
 
         assert_eq!(storage.indices(), [0, 1, 2]);
+    }
+
+    #[test]
+    fn vec_try_from_canonical_pairs_keeps_all_pairs() {
+        let storage =
+            SparseVecStorage::<u32, f64>::try_from_canonical_pairs([(0, 1.0), (4, 2.0), (9, 3.0)])
+                .unwrap();
+
+        assert_eq!(storage.indices(), [0, 4, 9]);
+        assert_eq!(storage.values(), [1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn array_vec_try_from_canonical_pairs_fills_the_capacity() {
+        let storage =
+            SparseArrayVecStorage::<u32, f64, 2>::try_from_canonical_pairs([(0, 1.0), (4, 2.0)])
+                .unwrap();
+
+        assert_eq!(storage.indices(), [0, 4]);
+        assert_eq!(storage.values(), [1.0, 2.0]);
+    }
+
+    #[test]
+    fn array_vec_try_from_canonical_pairs_reports_pairs_that_do_not_fit() {
+        let error = SparseArrayVecStorage::<u32, f64, 2>::try_from_canonical_pairs([
+            (0, 1.0),
+            (4, 2.0),
+            (9, 3.0),
+            (11, 4.0),
+        ])
+        .unwrap_err();
+
+        assert_eq!(
+            error,
+            SparseArrayVecStorageError::StorageExceeded { excess: 1 }
+        );
     }
 }
