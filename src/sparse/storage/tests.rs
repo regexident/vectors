@@ -113,7 +113,7 @@ fn array_vec_zero_values_use_no_capacity() {
 }
 
 #[test]
-fn array_vec_excess_counts_only_non_zero_values() {
+fn array_vec_excess_is_a_lower_bound_of_one() {
     let err = SparseArrayVecStorage::<u32, f64, 1>::try_from_iter([
         (0, 1.0),
         (1, 0.0),
@@ -125,7 +125,20 @@ fn array_vec_excess_counts_only_non_zero_values() {
 
     assert_eq!(
         err,
-        SparseArrayVecStorageError::StorageExceeded { excess: 2 }
+        SparseArrayVecStorageError::StorageExceeded { excess: 1 }
+    );
+}
+
+#[test]
+fn array_vec_try_from_iter_ends_for_an_iterator_without_an_end() {
+    let error = SparseArrayVecStorage::<usize, f32, 4>::try_from_iter(
+        (0_usize..).map(|index| (index, 1.0)),
+    )
+    .unwrap_err();
+
+    assert_eq!(
+        error,
+        SparseArrayVecStorageError::StorageExceeded { excess: 1 }
     );
 }
 
