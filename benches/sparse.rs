@@ -162,7 +162,7 @@ fn add_sparse_benches(
     let b_i: Vec<usize> = b.iter().map(|(i, _)| *i).collect();
     let b_v: Vec<f64> = b.iter().map(|(_, v)| *v).collect();
 
-    // MARK: Join benchmarks
+    // Join benchmarks
 
     group.bench_function("inner_join", |bencher| {
         bencher.iter(|| {
@@ -196,7 +196,7 @@ fn add_sparse_benches(
         })
     });
 
-    // MARK: Dot benchmarks (slice-based)
+    // Dot benchmarks on slices
 
     group.bench_function("dot_gallop", |bencher| {
         bencher.iter(|| {
