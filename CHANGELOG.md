@@ -45,6 +45,8 @@ Please make sure to add your changes to the appropriate categories:
 - Breaking: `squared_distance` and `distance` of a sparse vector no longer convert a right operand such as `&&SparseVec`, `&Box<SparseVec>`, or `&Rc<SparseVec>` to `&SparseVec`. The compiler reports that a trait bound is not satisfied. To correct your code, give one direct reference to the vector. If `candidate` is a `&SparseVec`, give `candidate` instead of `&candidate`. If `candidate` is a `&&SparseVec`, give `*candidate`. If `boxed` is a `Box<SparseVec>`, give `&*boxed` instead of `&boxed`.
 - Breaking: `Index` requires the new trait `ToUsize`. To correct your code, implement `ToUsize` for each custom index type.
 - Breaking: `squared_distance` and `distance` of a dense vector and a sparse vector require `Idx: Index` instead of `Idx: Into<usize>`. To correct generic code, add the bound `Idx: Index`. To correct your code for a custom index type, implement `Index` for it.
+- Updated dependencies:
+  - `criterion` from `0.5` to `0.7`
 
 ### Deprecated
 
