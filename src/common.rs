@@ -12,6 +12,27 @@ use crate::Index;
 pub(crate) const PARALLEL_SLICE_LENGTH_MISMATCH: &str =
     "parallel slice length mismatch. Give one value for each index.";
 
+/// The panic message of two dense vectors with different numbers of components.
+pub(crate) const DIMENSION_MISMATCH: &str =
+    "dimension mismatch. Give both vectors the same number of components.";
+
+/// Panics with [`DIMENSION_MISMATCH`] if the two lengths are different.
+#[track_caller]
+pub(crate) fn assert_same_length(lhs: usize, rhs: usize) {
+    assert_eq!(lhs, rhs, "{}", DIMENSION_MISMATCH);
+}
+
+/// Panics with [`PARALLEL_SLICE_LENGTH_MISMATCH`] if `indices` and `values`
+/// have different lengths.
+#[track_caller]
+pub(crate) const fn assert_parallel_slices<A, B>(indices: &[A], values: &[B]) {
+    assert!(
+        indices.len() == values.len(),
+        "{}",
+        PARALLEL_SLICE_LENGTH_MISMATCH
+    );
+}
+
 /// Compute the dot product of a dense slice with a sparse vector's
 /// index/value slices.
 ///
@@ -27,11 +48,7 @@ where
     T: Copy + Add<Output = T> + Mul<Output = T> + Zero,
     Idx: Index,
 {
-    assert!(
-        sparse_indices.len() == sparse_values.len(),
-        "{}",
-        PARALLEL_SLICE_LENGTH_MISMATCH
-    );
+    assert_parallel_slices(sparse_indices, sparse_values);
 
     sparse_indices
         .iter()
@@ -68,11 +85,7 @@ where
     T: Copy + Add<Output = T> + Sub<Output = T> + Mul<Output = T> + Zero,
     Idx: Index,
 {
-    assert!(
-        sparse_indices.len() == sparse_values.len(),
-        "{}",
-        PARALLEL_SLICE_LENGTH_MISMATCH
-    );
+    assert_parallel_slices(sparse_indices, sparse_values);
 
     let mut entries = sparse_indices.iter().zip(sparse_values).peekable();
 

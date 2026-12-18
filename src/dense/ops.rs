@@ -2,6 +2,8 @@ use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Sub, SubAssign};
 
 use num_traits::{MulAdd, MulAddAssign};
 
+use crate::common::assert_same_length;
+
 use super::{DenseStorageMut, DenseVector, GenericDenseVec};
 
 // MARK: Add
@@ -37,7 +39,7 @@ where
     fn add_assign(&mut self, rhs: &Self) {
         let lhs_slice = self.storage.values_mut();
         let rhs_slice = rhs.storage.values();
-        assert_eq!(lhs_slice.len(), rhs_slice.len(), "dimension mismatch");
+        assert_same_length(lhs_slice.len(), rhs_slice.len());
         for (lhs, rhs) in lhs_slice.iter_mut().zip(rhs_slice.iter()) {
             lhs.add_assign(rhs);
         }
@@ -77,7 +79,7 @@ where
     fn sub_assign(&mut self, rhs: &Self) {
         let lhs_slice = self.storage.values_mut();
         let rhs_slice = rhs.storage.values();
-        assert_eq!(lhs_slice.len(), rhs_slice.len(), "dimension mismatch");
+        assert_same_length(lhs_slice.len(), rhs_slice.len());
         for (lhs, rhs) in lhs_slice.iter_mut().zip(rhs_slice.iter()) {
             lhs.sub_assign(rhs);
         }
@@ -179,7 +181,7 @@ where
     fn mul_add_assign(&mut self, a: T, b: &Self) {
         let lhs_slice = self.storage.values_mut();
         let rhs_slice = b.storage.values();
-        assert_eq!(lhs_slice.len(), rhs_slice.len(), "dimension mismatch");
+        assert_same_length(lhs_slice.len(), rhs_slice.len());
         for (lhs, rhs) in lhs_slice.iter_mut().zip(rhs_slice.iter()) {
             lhs.mul_add_assign(a, *rhs);
         }
