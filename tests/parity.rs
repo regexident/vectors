@@ -3,7 +3,7 @@ use proptest::prelude::*;
 use test_strategy::proptest;
 
 use vectors::dense::{DenseVec, DenseVecStorage, DenseVector};
-use vectors::sparse::{SparseVec, SparseVector};
+use vectors::sparse::{SparseArrayVec, SparseVec, SparseVector};
 use vectors::{Distance, Dot, TryFromIterator};
 
 /// Convert a sparse vector to a dense equivalent by zero-filling missing indices.
@@ -45,7 +45,59 @@ fn sparse_strategy() -> impl Strategy<Value = SparseVec<usize, f64>> {
     })
 }
 
+/// The capacity of the `SparseArrayVec` storage in the parity tests.
+const CAPACITY: usize = 6;
+
+/// Makes sparse vectors with at most `CAPACITY` entries.
+fn bounded_sparse_strategy() -> impl Strategy<Value = SparseVec<usize, f64>> {
+    sparse_strategy().prop_filter("the vector must fit in the capacity", |vector| {
+        vector.len() <= CAPACITY
+    })
+}
+
+fn to_array_vec(sparse: &SparseVec<usize, f64>) -> SparseArrayVec<usize, f64, CAPACITY> {
+    SparseArrayVec::try_from_iter(
+        sparse
+            .indices()
+            .iter()
+            .copied()
+            .zip(sparse.values().iter().copied()),
+    )
+    .unwrap()
+}
+
 // MARK: Parity properties
+
+/// The checked operations on a `SparseArrayVec` give the result of the `SparseVec`
+/// if it fits in the capacity, and an error otherwise. The union of the entries
+/// of two vectors can exceed the capacity.
+#[proptest]
+fn checked_sparse_array_vec_operations_equal_sparse_vec_operations(
+    #[strategy(bounded_sparse_strategy())] a: SparseVec<usize, f64>,
+    #[strategy(bounded_sparse_strategy())] b: SparseVec<usize, f64>,
+) {
+    let array_a = to_array_vec(&a);
+    let array_b = to_array_vec(&b);
+
+    let expected_sum = a.clone() + &b;
+    let expected_difference = a.clone() - &b;
+    let expected_mul_add = a.mul_add(2.0, &b);
+
+    for (actual, expected) in [
+        (array_a.clone().checked_add(&array_b), expected_sum),
+        (array_a.clone().checked_sub(&array_b), expected_difference),
+        (array_a.checked_mul_add(2.0, &array_b), expected_mul_add),
+    ] {
+        match actual {
+            Ok(actual) => {
+                assert!(expected.len() <= CAPACITY);
+                assert_eq!(actual.indices(), expected.indices());
+                assert_eq!(actual.values(), expected.values());
+            }
+            Err(_) => assert!(expected.len() > CAPACITY),
+        }
+    }
+}
 
 #[proptest]
 fn sparse_add_equals_dense_add(
