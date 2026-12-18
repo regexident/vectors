@@ -51,6 +51,12 @@ pub use self::storage::*;
 /// when most components are non-zero.
 pub trait DenseVector: Vector {
     /// Returns the implicit index space as a half-open range `0..len`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `Idx` cannot represent the length of the vector. For example,
+    /// a vector with 256 components needs an index type that is larger than
+    /// `u8`.
     fn indices<Idx>(&self) -> Range<Idx>
     where
         Idx: Index;
@@ -294,7 +300,16 @@ where
     where
         Idx: Index,
     {
-        Idx::zero()..Idx::from_usize(self.storage.len())
+        let length = self.storage.len();
+        let end = Idx::try_from_usize(length).unwrap_or_else(|| {
+            panic!(
+                "the length {length} of the vector is larger than the largest value of the index type `{}`. \
+                 Use an index type that can represent the length.",
+                core::any::type_name::<Idx>()
+            )
+        });
+
+        Idx::zero()..end
     }
 
     /// The underlying components as a slice.
@@ -410,5 +425,36 @@ mod tests {
         let vector: DenseVec<f64> = DenseSlice::from_slice(&values).to_vec();
 
         assert!(vector.is_empty());
+    }
+
+    #[test]
+    fn indices_gives_the_range_of_the_length() {
+        let vector: DenseVec<f32> = DenseVec::try_from_iter([1.0, 2.0, 3.0]).unwrap();
+
+        assert_eq!(vector.indices::<u8>(), 0..3);
+        assert_eq!(vector.indices::<usize>(), 0..3);
+    }
+
+    #[test]
+    fn indices_accepts_the_largest_length_of_the_index_type() {
+        let vector: DenseVec<f32> = DenseVec::try_from_iter((0..255).map(|_| 1.0)).unwrap();
+
+        assert_eq!(vector.indices::<u8>(), 0..255);
+    }
+
+    #[test]
+    #[should_panic(expected = "the length 256 of the vector is larger than the largest value")]
+    fn indices_panics_if_the_length_exceeds_the_index_type() {
+        let vector: DenseVec<f32> = DenseVec::try_from_iter((0..256).map(|_| 1.0)).unwrap();
+
+        let _ = vector.indices::<u8>();
+    }
+
+    #[test]
+    #[should_panic(expected = "u16")]
+    fn indices_names_the_index_type_in_the_panic_message() {
+        let vector: DenseVec<f32> = DenseVec::try_from_iter((0..70_000).map(|_| 1.0)).unwrap();
+
+        let _ = vector.indices::<u16>();
     }
 }
