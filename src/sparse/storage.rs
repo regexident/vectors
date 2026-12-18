@@ -52,6 +52,15 @@ pub trait FromCanonicalPairs<Idx, T>: Sized {
     fn from_canonical_pairs(iter: impl IntoIterator<Item = (Idx, T)>) -> Self;
 }
 
+/// Checks in a debug build that `indices` is strictly increasing, which is the
+/// first invariant of [`FromCanonicalPairs`].
+fn debug_assert_strictly_increasing<Idx: Ord>(indices: &[Idx]) {
+    debug_assert!(
+        indices.windows(2).all(|pair| pair[0] < pair[1]),
+        "FromCanonicalPairs requires strictly increasing indices"
+    );
+}
+
 /// Backing storage for vector components.
 ///
 /// This trait gives read access to the indices and values. For mutable
@@ -268,19 +277,7 @@ where
     fn from_canonical_pairs(iter: impl IntoIterator<Item = (Idx, T)>) -> Self {
         let (indices, values): (Vec<Idx>, Vec<T>) = iter.into_iter().unzip();
 
-        if cfg!(debug_assertions) {
-            let mut prev_index: Option<Idx> = None;
-
-            for (index, _) in indices.iter().zip(values.iter()) {
-                if let Some(prev) = prev_index {
-                    debug_assert!(
-                        *index > prev,
-                        "FromCanonicalPairs requires strictly increasing indices"
-                    );
-                }
-                prev_index = Some(*index);
-            }
-        }
+        debug_assert_strictly_increasing(&indices);
 
         Self { indices, values }
     }
@@ -444,7 +441,6 @@ where
     }
 }
 
-// #[cfg(feature = "alloc")]
 impl<Idx, T, const N: usize> FromIteratorLossy<(Idx, T)> for SparseArrayVecStorage<Idx, T, N>
 where
     Idx: Ord + Copy,
@@ -482,19 +478,7 @@ where
             values.push(value);
         }
 
-        if cfg!(debug_assertions) {
-            let mut prev_index: Option<Idx> = None;
-
-            for (index, _) in indices.iter().zip(values.iter()) {
-                if let Some(prev) = prev_index {
-                    debug_assert!(
-                        *index > prev,
-                        "FromCanonicalPairs requires strictly increasing indices"
-                    );
-                }
-                prev_index = Some(*index);
-            }
-        }
+        debug_assert_strictly_increasing(&indices);
 
         Self { indices, values }
     }
