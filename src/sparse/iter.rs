@@ -20,10 +20,9 @@ where
     Idx: Copy,
     T: Copy,
 {
-    pub(crate) fn new(
-        indices: core::slice::Iter<'a, Idx>,
-        values: core::slice::Iter<'a, T>,
-    ) -> Self {
+    /// Creates a `SparseSliceIter` from iterators over parallel slices of
+    /// indices and values.
+    pub fn new(indices: core::slice::Iter<'a, Idx>, values: core::slice::Iter<'a, T>) -> Self {
         Self {
             inner: indices.copied().zip(values.copied()),
         }
@@ -66,7 +65,8 @@ pub struct SparseVecIntoIter<Idx, T> {
 
 #[cfg(feature = "alloc")]
 impl<Idx, T> SparseVecIntoIter<Idx, T> {
-    /// Creates an `IntoIter` from storage.
+    /// Creates a `SparseVecIntoIter` from owning iterators over the indices and
+    /// the values.
     pub fn new(indices: VecIntoIter<Idx>, values: VecIntoIter<T>) -> Self {
         SparseVecIntoIter {
             inner: indices.zip(values),
