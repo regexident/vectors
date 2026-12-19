@@ -208,6 +208,7 @@ pub(crate) fn check_order<Idx: Ord + Copy>(
 
 /// Errors that can occur when constructing a sparse vector from input that is
 /// not in strictly increasing order of the indices.
+#[cfg(feature = "alloc")]
 #[derive(Clone, Eq, PartialEq, Debug, Error)]
 pub enum SparseVecStorageError<Idx> {
     /// An index is smaller than the index before it.
@@ -224,6 +225,7 @@ pub enum SparseVecStorageError<Idx> {
     },
 }
 
+#[cfg(feature = "alloc")]
 impl<Idx> From<OrderError<Idx>> for SparseVecStorageError<Idx> {
     fn from(error: OrderError<Idx>) -> Self {
         match error {
@@ -305,6 +307,7 @@ impl<Idx, T> SparseVecStorage<Idx, T> {
     ///
     /// The indices must be strictly increasing, the values must not be zero,
     /// and the buffers must have the same length.
+    #[cfg(feature = "serde")]
     pub(super) fn from_buffers(indices: Vec<Idx>, values: Vec<T>) -> Self
     where
         Idx: Ord,
