@@ -10,12 +10,12 @@ use serde::{Deserialize, Serialize, Serializer};
 use alloc::vec::Vec;
 
 use crate::TryFromIterator;
-#[cfg(feature = "alloc")]
-use crate::sparse::SparseVecStorage;
 use crate::sparse::{
     GenericSparseVec, SparseArrayVecStorage, SparseArrayVecStorageError, SparseSliceStorageError,
     SparseStorage,
 };
+#[cfg(feature = "alloc")]
+use crate::sparse::{SparseVecStorage, SparseVecStorageError, check_order};
 
 // MARK: Serialize
 
@@ -157,7 +157,32 @@ where
     {
         check_lengths(indices.items.len(), values.items.len())?;
 
-        Self::try_from_iter(indices.items.into_iter().zip(values.items)).map_err(Error::custom)
+        // The buffers already hold all entries. The function checks the order and
+        // removes the zero values in place, so it does not copy the entries into
+        // new buffers.
+        let (mut indices, mut values) = (indices.items, values.items);
+        let mut previous = None;
+        let mut kept = 0;
+
+        for position in 0..indices.len() {
+            check_order(&mut previous, indices[position])
+                .map_err(|error| Error::custom(SparseVecStorageError::from(error)))?;
+
+            if values[position].is_zero() {
+                continue;
+            }
+
+            indices.swap(kept, position);
+            values.swap(kept, position);
+            kept += 1;
+        }
+
+        indices.truncate(kept);
+        values.truncate(kept);
+        indices.shrink_to_fit();
+        values.shrink_to_fit();
+
+        Ok(Self::from_buffers(indices, values))
     }
 }
 
@@ -294,5 +319,52 @@ where
             items,
             _index: PhantomData,
         })
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod tests {
+    use crate::sparse::{SparseVec, SparseVector};
+
+    fn text(indices: &[u32], values: &[f32]) -> String {
+        format!(
+            r#"{{"indices":{},"values":{}}}"#,
+            serde_json::to_string(indices).unwrap(),
+            serde_json::to_string(values).unwrap(),
+        )
+    }
+
+    #[test]
+    fn deserialized_vec_storage_keeps_no_unused_capacity() {
+        let indices: Vec<u32> = (0..1025).collect();
+        let values = vec![1.5_f32; 1025];
+
+        let vector: SparseVec<u32, f32> = serde_json::from_str(&text(&indices, &values)).unwrap();
+
+        assert_eq!(vector.len(), 1025);
+        assert_eq!(vector.storage.capacities(), (1025, 1025));
+    }
+
+    #[test]
+    fn deserialized_vec_storage_drops_zero_values_without_unused_capacity() {
+        let indices: Vec<u32> = (0..1025).collect();
+        let values: Vec<f32> = (0..1025)
+            .map(|index| if index % 5 == 0 { 2.0 } else { 0.0 })
+            .collect();
+
+        let vector: SparseVec<u32, f32> = serde_json::from_str(&text(&indices, &values)).unwrap();
+
+        assert_eq!(vector.len(), 205);
+        assert_eq!(vector.storage.capacities(), (205, 205));
+        assert_eq!(vector.indices()[..3], [0, 5, 10]);
+        assert_eq!(vector.values()[..3], [2.0, 2.0, 2.0]);
+    }
+
+    #[test]
+    fn deserialized_vec_storage_reports_a_zero_value_with_an_unsorted_index() {
+        let error =
+            serde_json::from_str::<SparseVec<u32, f32>>(&text(&[4, 2], &[0.0, 1.0])).unwrap_err();
+
+        assert!(error.to_string().contains("unsorted"), "{error}");
     }
 }

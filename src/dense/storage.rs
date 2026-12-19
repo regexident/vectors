@@ -82,6 +82,15 @@ pub struct DenseVecStorage<T> {
 }
 
 #[cfg(feature = "alloc")]
+impl<T> DenseVecStorage<T> {
+    /// The capacity of the buffer of the components.
+    #[cfg(test)]
+    pub(super) fn capacity(&self) -> usize {
+        self.values.capacity()
+    }
+}
+
+#[cfg(feature = "alloc")]
 impl<T> DenseVecStorage<T>
 where
     T: Clone,
