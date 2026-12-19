@@ -2,7 +2,7 @@ use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Sub, SubAssign};
 
 use num_traits::{MulAdd, MulAddAssign};
 
-use crate::common::assert_same_length;
+use crate::common::assert_same_dimension;
 
 use super::{DenseStorageMut, DenseVector, GenericDenseVec};
 
@@ -22,6 +22,7 @@ where
     #[inline]
     fn add(mut self, rhs: &Self) -> Self::Output {
         self.add_assign(rhs);
+
         self
     }
 }
@@ -39,7 +40,8 @@ where
     fn add_assign(&mut self, rhs: &Self) {
         let lhs_slice = self.storage.values_mut();
         let rhs_slice = rhs.storage.values();
-        assert_same_length(lhs_slice.len(), rhs_slice.len());
+        assert_same_dimension(lhs_slice.len(), rhs_slice.len());
+
         for (lhs, rhs) in lhs_slice.iter_mut().zip(rhs_slice.iter()) {
             lhs.add_assign(rhs);
         }
@@ -62,6 +64,7 @@ where
     #[inline]
     fn sub(mut self, rhs: &Self) -> Self::Output {
         self.sub_assign(rhs);
+
         self
     }
 }
@@ -79,7 +82,8 @@ where
     fn sub_assign(&mut self, rhs: &Self) {
         let lhs_slice = self.storage.values_mut();
         let rhs_slice = rhs.storage.values();
-        assert_same_length(lhs_slice.len(), rhs_slice.len());
+        assert_same_dimension(lhs_slice.len(), rhs_slice.len());
+
         for (lhs, rhs) in lhs_slice.iter_mut().zip(rhs_slice.iter()) {
             lhs.sub_assign(rhs);
         }
@@ -99,6 +103,7 @@ where
     #[inline]
     fn mul(mut self, rhs: T) -> Self::Output {
         self.mul_assign(rhs);
+
         self
     }
 }
@@ -130,6 +135,7 @@ where
     #[inline]
     fn div(mut self, rhs: T) -> Self::Output {
         self.div_assign(rhs);
+
         self
     }
 }
@@ -164,6 +170,7 @@ where
     #[inline]
     fn mul_add(mut self, a: T, b: &Self) -> Self::Output {
         self.mul_add_assign(a, b);
+
         self
     }
 }
@@ -181,7 +188,8 @@ where
     fn mul_add_assign(&mut self, a: T, b: &Self) {
         let lhs_slice = self.storage.values_mut();
         let rhs_slice = b.storage.values();
-        assert_same_length(lhs_slice.len(), rhs_slice.len());
+        assert_same_dimension(lhs_slice.len(), rhs_slice.len());
+
         for (lhs, rhs) in lhs_slice.iter_mut().zip(rhs_slice.iter()) {
             lhs.mul_add_assign(a, *rhs);
         }

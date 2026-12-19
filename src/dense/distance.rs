@@ -1,6 +1,6 @@
 use num_traits::Signed;
 
-use crate::common::{assert_same_length, squared_distance_mixed, sum_squared_differences};
+use crate::common::{assert_same_dimension, squared_distance_mixed, sum_squared_differences};
 use crate::sparse::{GenericSparseVec, SparseStorage};
 use crate::{Distance, Index};
 
@@ -23,7 +23,7 @@ where
     ) -> <Self as Distance<GenericDenseVec<T, S2>>>::Output {
         let lhs_slice = self.storage.values();
         let rhs_slice = rhs.storage.values();
-        assert_same_length(lhs_slice.len(), rhs_slice.len());
+        assert_same_dimension(lhs_slice.len(), rhs_slice.len());
 
         sum_squared_differences(lhs_slice, rhs_slice)
     }

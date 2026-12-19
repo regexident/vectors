@@ -18,7 +18,7 @@ pub(crate) const DIMENSION_MISMATCH: &str =
 
 /// Panics with [`DIMENSION_MISMATCH`] if the two lengths are different.
 #[track_caller]
-pub(crate) fn assert_same_length(lhs: usize, rhs: usize) {
+pub(crate) fn assert_same_dimension(lhs: usize, rhs: usize) {
     assert_eq!(lhs, rhs, "{}", DIMENSION_MISMATCH);
 }
 

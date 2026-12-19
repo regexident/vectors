@@ -170,6 +170,7 @@ impl<T> TryFromIterator<T> for DenseVecStorage<T> {
         I: IntoIterator<Item = T>,
     {
         let values = Vec::from_iter(iter);
+
         Ok(Self { values })
     }
 }
@@ -181,6 +182,7 @@ impl<T> FromIteratorLossy<T> for DenseVecStorage<T> {
         I: IntoIterator<Item = T>,
     {
         let values = Vec::from_iter(iter);
+
         Self { values }
     }
 }

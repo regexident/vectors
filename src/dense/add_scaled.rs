@@ -1,6 +1,6 @@
 use num_traits::Num;
 
-use crate::common::{assert_parallel_slices, assert_same_length};
+use crate::common::{assert_parallel_slices, assert_same_dimension};
 use crate::sparse::{GenericSparseVec, SparseStorage};
 use crate::{AddScaledAssign, Index};
 
@@ -28,7 +28,7 @@ where
     fn add_scaled_assign(&mut self, factor: T, rhs: &GenericDenseVec<T, S2>) {
         let lhs_slice = self.storage.values_mut();
         let rhs_slice = rhs.storage.values();
-        assert_same_length(lhs_slice.len(), rhs_slice.len());
+        assert_same_dimension(lhs_slice.len(), rhs_slice.len());
 
         for (lhs, rhs) in lhs_slice.iter_mut().zip(rhs_slice) {
             *lhs = *lhs + factor * *rhs;

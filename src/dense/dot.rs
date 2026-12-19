@@ -1,6 +1,6 @@
 use num_traits::Num;
 
-use crate::common::{assert_same_length, dot_mixed, sum_products};
+use crate::common::{assert_same_dimension, dot_mixed, sum_products};
 use crate::dense::DenseVector as _;
 use crate::sparse::{GenericSparseVec, SparseStorage, SparseVector as _};
 use crate::{Dot, Index};
@@ -21,7 +21,7 @@ where
     fn dot(&self, rhs: &GenericDenseVec<T, S2>) -> <Self as Dot<GenericDenseVec<T, S2>>>::Output {
         let lhs_slice = self.storage.values();
         let rhs_slice = rhs.storage.values();
-        assert_same_length(lhs_slice.len(), rhs_slice.len());
+        assert_same_dimension(lhs_slice.len(), rhs_slice.len());
 
         sum_products(lhs_slice, rhs_slice)
     }
