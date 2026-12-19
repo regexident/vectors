@@ -34,7 +34,7 @@ pub mod sparse;
 mod common;
 mod iter;
 
-pub use self::iter::*;
+pub use self::iter::{FromIteratorLossy, TryFromIterator};
 
 // Compiles the examples in "README.md" as doctests. The examples need the
 // `Vec`-backed types and `Distance::distance`, so the doctests exist only in

@@ -187,7 +187,7 @@ pub(crate) enum OrderError<Idx> {
 /// `index` the index before the next one.
 ///
 /// If `previous` is `None`, `index` is the first index, and the check passes.
-pub(crate) fn check_order<Idx: Ord + Copy>(
+fn check_order<Idx: Ord + Copy>(
     previous: &mut Option<Idx>,
     index: Idx,
 ) -> Result<(), OrderError<Idx>> {
@@ -303,19 +303,56 @@ where
 
 #[cfg(feature = "alloc")]
 impl<Idx, T> SparseVecStorage<Idx, T> {
-    /// Wraps two buffers that already satisfy the invariants of the storage.
+    /// Creates the storage from two buffers that hold all entries of the input.
     ///
-    /// The indices must be strictly increasing, the values must not be zero,
-    /// and the buffers must have the same length.
+    /// The buffers must have the same length. The indices must be strictly
+    /// increasing. This includes the entries with a zero value, which the
+    /// storage does not keep.
+    ///
+    /// The function removes the entries with a zero value in place, so it does
+    /// not copy the entries into new buffers. It then releases the unused
+    /// capacity of both buffers.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SparseVecStorageError::UnsortedIndices`] if an index is
+    /// smaller than the index before it, and
+    /// [`SparseVecStorageError::DuplicateIndices`] if an index is equal to the
+    /// index before it.
     #[cfg(feature = "serde")]
-    pub(super) fn from_buffers(indices: Vec<Idx>, values: Vec<T>) -> Self
+    pub(super) fn try_from_buffers(
+        mut indices: Vec<Idx>,
+        mut values: Vec<T>,
+    ) -> Result<Self, SparseVecStorageError<Idx>>
     where
-        Idx: Ord,
+        Idx: Ord + Copy,
+        T: Zero,
     {
         debug_assert_eq!(indices.len(), values.len());
+
+        let mut previous = None;
+        let mut kept = 0;
+
+        for position in 0..indices.len() {
+            check_order(&mut previous, indices[position])?;
+
+            if values[position].is_zero() {
+                continue;
+            }
+
+            indices.swap(kept, position);
+            values.swap(kept, position);
+            kept += 1;
+        }
+
+        indices.truncate(kept);
+        values.truncate(kept);
+        shrink_grown_buffer(&mut indices);
+        shrink_grown_buffer(&mut values);
+
         debug_assert_strictly_increasing(&indices);
 
-        Self { indices, values }
+        Ok(Self { indices, values })
     }
 
     /// The capacities of the buffers of the indices and of the values.

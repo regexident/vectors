@@ -64,12 +64,19 @@ mod ops;
 mod serde;
 mod storage;
 
-pub(crate) use self::common::*;
+pub(crate) use self::common::galloping_seek;
 
 pub use self::dot::dot_gallop;
-pub use self::iter::*;
-pub use self::join::*;
-pub use self::storage::*;
+#[cfg(feature = "alloc")]
+pub use self::iter::SparseVecIntoIter;
+pub use self::iter::{SparseArrayVecIntoIter, SparseSliceIter};
+pub use self::join::{InnerJoin, Join, OuterJoin, inner_join, outer_join};
+pub use self::storage::{
+    FromCanonicalPairs, SparseArrayVecStorage, SparseArrayVecStorageError, SparseSliceStorage,
+    SparseSliceStorageError, SparseStorage, SparseStorageMut, TryFromCanonicalPairs,
+};
+#[cfg(feature = "alloc")]
+pub use self::storage::{SparseVecStorage, SparseVecStorageError};
 
 /// A vector whose components are stored as explicit `(index, value)`
 /// pairs, sorted by index.

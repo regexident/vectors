@@ -10,12 +10,12 @@ use serde::{Deserialize, Serialize, Serializer};
 use alloc::vec::Vec;
 
 use crate::TryFromIterator;
+#[cfg(feature = "alloc")]
+use crate::sparse::SparseVecStorage;
 use crate::sparse::{
     GenericSparseVec, SparseArrayVecStorage, SparseArrayVecStorageError, SparseSliceStorageError,
     SparseStorage,
 };
-#[cfg(feature = "alloc")]
-use crate::sparse::{SparseVecStorage, SparseVecStorageError, check_order};
 
 // MARK: Serialize
 
@@ -157,32 +157,7 @@ where
     {
         check_lengths(indices.items.len(), values.items.len())?;
 
-        // The buffers already hold all entries. The function checks the order and
-        // removes the zero values in place, so it does not copy the entries into
-        // new buffers.
-        let (mut indices, mut values) = (indices.items, values.items);
-        let mut previous = None;
-        let mut kept = 0;
-
-        for position in 0..indices.len() {
-            check_order(&mut previous, indices[position])
-                .map_err(|error| Error::custom(SparseVecStorageError::from(error)))?;
-
-            if values[position].is_zero() {
-                continue;
-            }
-
-            indices.swap(kept, position);
-            values.swap(kept, position);
-            kept += 1;
-        }
-
-        indices.truncate(kept);
-        values.truncate(kept);
-        indices.shrink_to_fit();
-        values.shrink_to_fit();
-
-        Ok(Self::from_buffers(indices, values))
+        Self::try_from_buffers(indices.items, values.items).map_err(Error::custom)
     }
 }
 
