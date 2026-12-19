@@ -30,25 +30,34 @@ use super::{SparseArrayVecIntoIter, SparseSliceIter};
 /// all of the following invariants. Violating any of them will produce
 /// a silently corrupted storage:
 ///
-/// 1. **Strictly increasing indices**, each index must be strictly
-///    greater than the previous one. Equality or inversion both
-///    corrupt the ordering.
-/// 2. **No duplicate indices**, each index must appear at most once.
-///    A duplicate effectively merges two entries with the same key
-///    into parallel slices, violating the 1:1 correspondence.
+/// 1. **Strictly increasing indices**: each index must be strictly
+///    greater than the index before it. An equal index or a smaller index
+///    corrupts the order, and an index that appears two times gives two
+///    entries with the same key.
 ///
-/// The call SHOULD also guarantee that the iterator yields pairs
+/// The caller SHOULD also guarantee that the iterator yields pairs
 /// satisfying the following invariants:
 ///
-/// 1. **No zero values**, every value should be non-zero.
+/// 1. **No zero values**: every value should be non-zero.
 ///
-/// This is a low-level building block. Higher-level operations
-/// (`outer_join`, in-place `Mul`, etc.) produce canonical output and
-/// route through this constructor as a fast path.
+/// This is a low-level building block. The sparse arithmetic operators `+`,
+/// `-`, `*`, and `mul_add` produce canonical output and build their result
+/// through this trait. A storage that does not implement this trait, such as
+/// [`SparseSliceStorage`], does not support these operators.
 ///
 /// A storage with a fixed capacity stores the first `N` pairs and discards
 /// the pairs that follow. For example, [`SparseArrayVecStorage`] discards
-/// every pair after the first `N`.
+/// every pair after the first `N`. [`TryFromCanonicalPairs`] returns an error
+/// in this case.
+///
+/// The operators find a discarded pair by its count. They count the pairs that
+/// the storage takes from the iterator, and they compare this count with the
+/// length of the storage. They panic if the length is smaller than the count
+/// or if a pair is left in the iterator. For this reason, an implementation
+/// must hold every pair that it takes from the iterator, unless the pair does
+/// not fit in the capacity. A storage with a fixed capacity can stop taking
+/// pairs when it is full, or it can take all pairs and keep only the first
+/// ones. The operators detect both cases.
 pub trait FromCanonicalPairs<Idx, T>: Sized {
     /// Construct `Self` from guaranteed-canonical `(index, value)` pairs.
     fn from_canonical_pairs(iter: impl IntoIterator<Item = (Idx, T)>) -> Self;
@@ -115,7 +124,8 @@ fn vec_for_size_hint<T>(lower: usize, upper: Option<usize>) -> Vec<T> {
 /// This trait gives read access to the indices and values. For mutable
 /// access, see [`SparseStorageMut`].
 ///
-/// Implemented by the storages for `Vec<T>`, `ArrayVec<T, N>`, and `&[T]`.
+/// Implemented by the storages for `Vec<Idx>` and `Vec<T>`, for `ArrayVec<Idx, N>`
+/// and `ArrayVec<T, N>`, and for `&[Idx]` and `&[T]`.
 pub trait SparseStorage<Idx, T> {
     /// The iterator type returned by [`iter`](SparseStorage::iter).
     type Iter<'a>: Iterator<Item = (Idx, T)>

@@ -5,11 +5,11 @@
 //! `try_from_iter` and `from_iter_lossy` do not store zero values, but a
 //! [`SparseSlice`] can contain them.
 //!
-//! The storage uses a SoA (Struct-of-Arrays) layout: `indices: SI` and
-//! `values: SV`. The generic [`GenericSparseVec<Idx, T, S>`](GenericSparseVec)
-//! is parameterized by the index type `Idx`, the value type `T`, and the
-//! backing storage `S`. The trait [`SparseVector`] gives read access to a
-//! sparse vector.
+//! The storage uses a SoA (Struct-of-Arrays) layout: it holds the indices and
+//! the values in two parallel buffers. The generic
+//! [`GenericSparseVec<Idx, T, S>`](GenericSparseVec) is parameterized by the
+//! index type `Idx`, the value type `T`, and the backing storage `S`. The trait
+//! [`SparseVector`] gives read access to a sparse vector.
 //!
 //! ## Type aliases
 //!
@@ -96,7 +96,8 @@ pub trait SparseVector: Vector {
     fn into_iter(self) -> impl Iterator<Item = (Self::Index, Self::Value)>;
 }
 
-/// A sparse vector backed by SoA storage: `indices: SI` and `values: SV`.
+/// A sparse vector backed by the storage `S`, which holds the indices and the
+/// values in two parallel buffers.
 #[derive(Default, Copy, Clone, Eq, PartialEq)]
 pub struct GenericSparseVec<Idx, T, S> {
     pub(crate) storage: S,
