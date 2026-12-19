@@ -356,7 +356,7 @@ impl<Idx, T> SparseVecStorage<Idx, T> {
     }
 
     /// The capacities of the buffers of the indices and of the values.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "serde"))]
     pub(super) fn capacities(&self) -> (usize, usize) {
         (self.indices.capacity(), self.values.capacity())
     }
