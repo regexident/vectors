@@ -11,8 +11,8 @@ fn to_dense<T: Copy + Zero>(sparse: &SparseVec<usize, T>) -> DenseVec<T> {
     let max_index = sparse.indices().iter().copied().max().unwrap_or(0);
     let capacity = max_index + 1;
     let mut dense_components = vec![T::zero(); capacity];
-    for i in 0..sparse.len() {
-        dense_components[sparse.indices()[i]] = sparse.values()[i];
+    for position in 0..sparse.len() {
+        dense_components[sparse.indices()[position]] = sparse.values()[position];
     }
     DenseVec::from(DenseVecStorage::from(dense_components))
 }
