@@ -42,8 +42,15 @@ mod ops;
 mod serde;
 mod storage;
 
-pub use self::iter::*;
-pub use self::storage::*;
+#[cfg(feature = "alloc")]
+pub use self::iter::DenseVecIntoIter;
+pub use self::iter::{DenseArrayVecIntoIter, DenseSliceIter, Indexed};
+pub use self::storage::{
+    DenseArrayVecStorage, DenseArrayVecStorageError, DenseSliceStorage, DenseStorage,
+    DenseStorageMut,
+};
+#[cfg(feature = "alloc")]
+pub use self::storage::{DenseVecStorage, DenseVecStorageError};
 
 /// A vector whose components are implicitly indexed `0..len`.
 ///
