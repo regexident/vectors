@@ -159,23 +159,68 @@ pub trait SparseStorageMut<Idx, T>: SparseStorage<Idx, T> {
     fn values_mut(&mut self) -> &mut [T];
 }
 
+// MARK: Order Check
+
+/// The reason that an index violates the order of the indices of a storage.
+///
+/// The error enums of the `Vec` storage and of the `ArrayVec` storage have a
+/// variant for each reason, and they implement `From<OrderError<Idx>>`.
+#[derive(Clone, Copy, Eq, PartialEq, Debug)]
+pub(crate) enum OrderError<Idx> {
+    /// The index is smaller than the index before it.
+    Unsorted(Idx),
+    /// The index is equal to the index before it.
+    Duplicate(Idx),
+}
+
+/// Checks that `index` is larger than the index before it, and then makes
+/// `index` the index before the next one.
+///
+/// If `previous` is `None`, `index` is the first index, and the check passes.
+pub(crate) fn check_order<Idx: Ord + Copy>(
+    previous: &mut Option<Idx>,
+    index: Idx,
+) -> Result<(), OrderError<Idx>> {
+    if let Some(before) = *previous {
+        match index.cmp(&before) {
+            Ordering::Greater => {}
+            Ordering::Equal => return Err(OrderError::Duplicate(index)),
+            Ordering::Less => return Err(OrderError::Unsorted(index)),
+        }
+    }
+
+    *previous = Some(index);
+
+    Ok(())
+}
+
 // MARK: Vec Storage
 
-/// Errors that can occur when constructing a sparse vector from unsorted input.
+/// Errors that can occur when constructing a sparse vector from input that is
+/// not in strictly increasing order of the indices.
 #[derive(Clone, Eq, PartialEq, Debug, Error)]
 pub enum SparseVecStorageError<Idx> {
-    /// Indices are not in strictly increasing order; the value at this index was out of order.
+    /// An index is smaller than the index before it.
     #[error("unsorted sparse-vector keys at index {index}")]
     UnsortedIndices {
-        /// The index in the input where the unsorted entry was found.
+        /// The index value of the entry that is smaller than the index before it.
         index: Idx,
     },
-    /// The same index appears more than once; this is the second occurrence.
+    /// An index is equal to the index before it.
     #[error("duplicate sparse-vector key {index}")]
     DuplicateIndices {
-        /// The index that appears more than once.
+        /// The index value that is equal to the index before it.
         index: Idx,
     },
+}
+
+impl<Idx> From<OrderError<Idx>> for SparseVecStorageError<Idx> {
+    fn from(error: OrderError<Idx>) -> Self {
+        match error {
+            OrderError::Unsorted(index) => Self::UnsortedIndices { index },
+            OrderError::Duplicate(index) => Self::DuplicateIndices { index },
+        }
+    }
 }
 
 /// Heap-allocated storage for a sparse vector.
@@ -270,19 +315,10 @@ where
         let (lower, _) = iter.size_hint();
         let mut indices = Vec::with_capacity(lower);
         let mut values = Vec::with_capacity(lower);
-        let mut prev_index: Option<Idx> = None;
+        let mut previous: Option<Idx> = None;
 
         for (index, value) in iter {
-            if let Some(prev) = prev_index {
-                if index <= prev {
-                    return if index == prev {
-                        Err(SparseVecStorageError::DuplicateIndices { index })
-                    } else {
-                        Err(SparseVecStorageError::UnsortedIndices { index })
-                    };
-                }
-            }
-            prev_index = Some(index);
+            check_order(&mut previous, index)?;
 
             if !value.is_zero() {
                 indices.push(index);
@@ -406,19 +442,21 @@ where
 
 // MARK: ArrayVec Storage
 
-/// Errors that can occur when constructing a sparse vector from unsorted input.
+/// Errors that can occur when constructing a sparse vector from input that is
+/// not in strictly increasing order of the indices, or that has more entries
+/// than the capacity.
 #[derive(Clone, Eq, PartialEq, Debug, Error)]
 pub enum SparseArrayVecStorageError<Idx> {
-    /// Indices are not in strictly increasing order; the value at this index was out of order.
+    /// An index is smaller than the index before it.
     #[error("unsorted sparse-vector keys at index {index}")]
     UnsortedIndices {
-        /// The index in the input where the unsorted entry was found.
+        /// The index value of the entry that is smaller than the index before it.
         index: Idx,
     },
-    /// The same index appears more than once; this is the second occurrence.
+    /// An index is equal to the index before it.
     #[error("duplicate sparse-vector key {index}")]
     DuplicateIndices {
-        /// The index that appears more than once.
+        /// The index value that is equal to the index before it.
         index: Idx,
     },
     /// The iterator yielded more entries than the storage's fixed capacity.
@@ -433,6 +471,15 @@ pub enum SparseArrayVecStorageError<Idx> {
         /// did not fit can be larger than `excess`.
         excess: usize,
     },
+}
+
+impl<Idx> From<OrderError<Idx>> for SparseArrayVecStorageError<Idx> {
+    fn from(error: OrderError<Idx>) -> Self {
+        match error {
+            OrderError::Unsorted(index) => Self::UnsortedIndices { index },
+            OrderError::Duplicate(index) => Self::DuplicateIndices { index },
+        }
+    }
 }
 
 /// Stack-allocated sparse storage with fixed capacity `N`.
@@ -520,19 +567,10 @@ where
     {
         let mut indices = ArrayVec::<Idx, N>::new();
         let mut values = ArrayVec::<T, N>::new();
-        let mut prev_index: Option<Idx> = None;
+        let mut previous: Option<Idx> = None;
 
         for (index, value) in iter {
-            if let Some(prev) = prev_index {
-                if index <= prev {
-                    return if index == prev {
-                        Err(SparseArrayVecStorageError::DuplicateIndices { index })
-                    } else {
-                        Err(SparseArrayVecStorageError::UnsortedIndices { index })
-                    };
-                }
-            }
-            prev_index = Some(index);
+            check_order(&mut previous, index)?;
 
             if value.is_zero() {
                 continue;
