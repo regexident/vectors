@@ -1,10 +1,10 @@
 use std::ops::{Add, Mul};
 
-use num_traits::Zero;
+use num_traits::{Num, Zero};
 
 use crate::{
-    Dot, Index, Value,
-    common::{PARALLEL_SLICE_LENGTH_MISMATCH, dot_mixed},
+    Dot, Index,
+    common::{assert_parallel_slices, dot_mixed},
     dense::{DenseStorage, DenseVector, GenericDenseVec},
 };
 
@@ -20,15 +20,13 @@ where
     type Output = T;
 
     fn dot(&self, rhs: &GenericSparseVec<Idx, T, S2>) -> Self::Output {
-        let (lhs_i, lhs_v) = (self.storage.indices(), self.storage.values());
-        let (rhs_i, rhs_v) = (rhs.storage.indices(), rhs.storage.values());
-        if lhs_i.is_empty() || rhs_i.is_empty() {
-            return T::zero();
-        }
-        if lhs_i.len() <= rhs_i.len() {
-            dot_gallop(lhs_i, lhs_v, rhs_i, rhs_v)
+        let (lhs_indices, lhs_values) = (self.storage.indices(), self.storage.values());
+        let (rhs_indices, rhs_values) = (rhs.storage.indices(), rhs.storage.values());
+
+        if lhs_indices.len() <= rhs_indices.len() {
+            dot_gallop(lhs_indices, lhs_values, rhs_indices, rhs_values)
         } else {
-            dot_gallop(rhs_i, rhs_v, lhs_i, lhs_v)
+            dot_gallop(rhs_indices, rhs_values, lhs_indices, lhs_values)
         }
     }
 }
@@ -36,7 +34,7 @@ where
 impl<Idx, T, S, S2> Dot<GenericDenseVec<T, S2>> for GenericSparseVec<Idx, T, S>
 where
     Idx: Index,
-    T: Value,
+    T: Copy + Num,
     S: SparseStorage<Idx, T>,
     S2: DenseStorage<T>,
 {
@@ -66,52 +64,52 @@ where
 /// probes to skip ahead in the larger side. O(small * log large) in the
 /// worst case.
 ///
-/// The caller must pass the *smaller* side as `small_i`/`small_v` and the
-/// *larger* side as `large_i`/`large_v` for optimal performance.
+/// The caller must pass the *smaller* side as `small_indices`/`small_values` and the
+/// *larger* side as `large_indices`/`large_values` for optimal performance.
 ///
 /// # Panics
 ///
-/// Panics if `small_i` and `small_v` have different lengths, or if `large_i`
-/// and `large_v` have different lengths.
+/// Panics if `small_indices` and `small_values` have different lengths, or if `large_indices`
+/// and `large_values` have different lengths.
 #[inline]
-pub fn dot_gallop<Idx, T>(small_i: &[Idx], small_v: &[T], large_i: &[Idx], large_v: &[T]) -> T
+pub fn dot_gallop<Idx, T>(
+    small_indices: &[Idx],
+    small_values: &[T],
+    large_indices: &[Idx],
+    large_values: &[T],
+) -> T
 where
     Idx: Ord + Copy,
     T: Copy + Add<T, Output = T> + Mul<T, Output = T> + Zero,
 {
-    assert!(
-        small_i.len() == small_v.len(),
-        "{}",
-        PARALLEL_SLICE_LENGTH_MISMATCH
-    );
-    assert!(
-        large_i.len() == large_v.len(),
-        "{}",
-        PARALLEL_SLICE_LENGTH_MISMATCH
-    );
+    assert_parallel_slices(small_indices, small_values);
+    assert_parallel_slices(large_indices, large_values);
 
     let mut sum = T::zero();
     let mut cursor = 0;
 
-    for k in 0..small_i.len() {
-        // SAFETY: `k` is bounded by `k < small_i.len()` via the loop
-        // `for k in 0..small_i.len()`, so this access is in-bounds.
-        let target = unsafe { *small_i.get_unchecked(k) };
+    for small_position in 0..small_indices.len() {
+        // SAFETY: `small_position` is bounded by `small_position < small_indices.len()` via the loop
+        // `for small_position in 0..small_indices.len()`, so this access is in-bounds.
+        let target = unsafe { *small_indices.get_unchecked(small_position) };
 
-        if cursor >= large_i.len() {
+        if cursor >= large_indices.len() {
             break;
         }
 
-        // SAFETY: `cursor < large_i.len()` is guarded by the check above,
+        // SAFETY: `cursor < large_indices.len()` is guarded by the check above,
         // so this access is in-bounds.
-        let current = unsafe { *large_i.get_unchecked(cursor) };
+        let current = unsafe { *large_indices.get_unchecked(cursor) };
         if current == target {
-            assert!(k < small_v.len());
-            assert!(cursor < large_v.len());
-            // SAFETY: Both `k` and `cursor` are in-bounds — `k` is bounded by the
-            // loop, `cursor` by the prior `cursor < n` check. `small_v` and `large_v`
-            // are parallel slices to `small_i`/`large_i`, so lengths match.
-            sum = sum + (unsafe { *small_v.get_unchecked(k) * *large_v.get_unchecked(cursor) });
+            // SAFETY: `small_position < small_indices.len()` by the loop range, and
+            // `small_indices.len() == small_values.len()` by the assertion at the start.
+            // `cursor < large_indices.len()` by the check above, and
+            // `large_indices.len() == large_values.len()` by the assertion at the start.
+            sum = sum
+                + (unsafe {
+                    *small_values.get_unchecked(small_position)
+                        * *large_values.get_unchecked(cursor)
+                });
             cursor += 1;
             continue;
         }
@@ -119,14 +117,17 @@ where
             continue;
         }
 
-        // INVARIANT: large_i[cursor] < target.
-        if let Some(pos) = galloping_seek(large_i, &mut cursor, target) {
-            assert!(k < small_v.len());
-            assert!(pos < large_v.len());
-            // SAFETY: Both `k` and `pos` are in-bounds — `k` is bounded by the
-            // loop and `pos` was returned by `galloping_seek` which guarantees
-            // `pos < large.len()`.
-            sum = sum + (unsafe { *small_v.get_unchecked(k) * *large_v.get_unchecked(pos) });
+        // INVARIANT: large_indices[cursor] < target.
+        if let Some(position) = galloping_seek(large_indices, &mut cursor, target) {
+            // SAFETY: `small_position < small_indices.len() == small_values.len()` by the loop range and
+            // the assertion at the start. `position < large_indices.len()` because
+            // `galloping_seek` returns a position in `large_indices`, and
+            // `large_indices.len() == large_values.len()` by the assertion at the start.
+            sum = sum
+                + (unsafe {
+                    *small_values.get_unchecked(small_position)
+                        * *large_values.get_unchecked(position)
+                });
         }
     }
 

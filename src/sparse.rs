@@ -5,11 +5,11 @@
 //! `try_from_iter` and `from_iter_lossy` do not store zero values, but a
 //! [`SparseSlice`] can contain them.
 //!
-//! The storage uses a SoA (Struct-of-Arrays) layout: `indices: SI` and
-//! `values: SV`. The generic [`GenericSparseVec<Idx, T, S>`](GenericSparseVec)
-//! is parameterized by the index type `Idx`, the value type `T`, and the
-//! backing storage `S`. The trait [`SparseVector`] gives read access to a
-//! sparse vector.
+//! The storage uses a SoA (Struct-of-Arrays) layout: it holds the indices and
+//! the values in two parallel buffers. The generic
+//! [`GenericSparseVec<Idx, T, S>`](GenericSparseVec) is parameterized by the
+//! index type `Idx`, the value type `T`, and the backing storage `S`. The trait
+//! [`SparseVector`] gives read access to a sparse vector.
 //!
 //! ## Type aliases
 //!
@@ -50,8 +50,8 @@ use crate::Index;
 use crate::TryFromIterator;
 use crate::Vector;
 
-/// Utility functions for sparse vector construction (e.g., splitting
-/// sorted pairs into SoA storage).
+/// Functions that put `(index, value)` entries in canonical order: sorted by
+/// index, one entry for each index, and no zero values.
 pub mod util;
 
 mod common;
@@ -64,12 +64,19 @@ mod ops;
 mod serde;
 mod storage;
 
-pub(crate) use self::common::*;
+pub(crate) use self::common::galloping_seek;
 
 pub use self::dot::dot_gallop;
-pub use self::iter::*;
-pub use self::join::*;
-pub use self::storage::*;
+#[cfg(feature = "alloc")]
+pub use self::iter::SparseVecIntoIter;
+pub use self::iter::{SparseArrayVecIntoIter, SparseSliceIter};
+pub use self::join::{InnerJoin, Join, OuterJoin, inner_join, outer_join};
+pub use self::storage::{
+    FromCanonicalPairs, SparseArrayVecStorage, SparseArrayVecStorageError, SparseSliceStorage,
+    SparseSliceStorageError, SparseStorage, SparseStorageMut, TryFromCanonicalPairs,
+};
+#[cfg(feature = "alloc")]
+pub use self::storage::{SparseVecStorage, SparseVecStorageError};
 
 /// A vector whose components are stored as explicit `(index, value)`
 /// pairs, sorted by index.
@@ -96,7 +103,8 @@ pub trait SparseVector: Vector {
     fn into_iter(self) -> impl Iterator<Item = (Self::Index, Self::Value)>;
 }
 
-/// A sparse vector backed by SoA storage: `indices: SI` and `values: SV`.
+/// A sparse vector backed by the storage `S`, which holds the indices and the
+/// values in two parallel buffers.
 #[derive(Default, Copy, Clone, Eq, PartialEq)]
 pub struct GenericSparseVec<Idx, T, S> {
     pub(crate) storage: S,

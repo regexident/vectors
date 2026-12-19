@@ -82,7 +82,7 @@ assert_eq!(owned.values(), [3.0, 4.0]);
 A sparse vector holds its entries in strictly increasing order of the indices. An owned sparse vector holds no zero values, but a borrowed sparse vector can hold them. The constructors of an owned sparse vector handle their input differently:
 
 - `try_from_iter` expects sorted input with unique indices. It returns an error if an index is out of order or occurs twice. This also applies to an entry with a zero value. It removes the zero values from correct input.
-- `from_iter_lossy` accepts input in any order. It sorts the entries and removes the zero values. If an index occurs more than once, it keeps one of the values, but does not specify which one.
+- `from_iter_lossy` accepts input in any order. It sorts the entries and removes the zero values. If an index occurs more than once, it keeps the last value of the index in the input. A zero value in this last entry removes the index.
 - `from_canonical_pairs` creates the storage of a sparse vector and trusts the caller. The caller must give strictly increasing indices and no zero values. Only debug builds check the order. No build checks for zero values. A storage with a fixed capacity `N` discards the entries after the first `N` without an error.
 
 ```rust
@@ -112,6 +112,22 @@ assert_eq!(v.iter().collect::<Vec<_>>(), [(0, 1.0), (5, 4.0)]);
 let storage = SparseVecStorage::from_canonical_pairs([(0, 1.0), (2, 3.0)]);
 let v: SparseVec<usize, f64> = SparseVec::from(storage);
 assert_eq!(v.iter().collect::<Vec<_>>(), [(0, 1.0), (2, 3.0)]);
+```
+
+## Sparse arithmetic with a fixed capacity
+
+The operators `+`, `-`, and `mul_add` of two sparse vectors give a vector with the entries of both operands. The union of the entries of two vectors that each fit in a capacity `N` can have up to `2 * N` entries. If the result does not fit in the storage, the operators panic. The methods `checked_add`, `checked_sub`, and `checked_mul_add` return an error instead. The storage `SparseVecStorage` can hold any number of entries, so it never reports an error.
+
+```rust
+use vectors::TryFromIterator;
+use vectors::sparse::{SparseArrayVec, SparseArrayVecStorageError};
+
+let a = SparseArrayVec::<u32, f64, 2>::try_from_iter([(0, 1.0), (2, 1.0)]).unwrap();
+let b = SparseArrayVec::<u32, f64, 2>::try_from_iter([(1, 1.0), (3, 1.0)]).unwrap();
+
+// The sum has four entries, but the capacity is two.
+let error = a.checked_add(&b).unwrap_err();
+assert_eq!(error, SparseArrayVecStorageError::StorageExceeded { excess: 1 });
 ```
 
 ## Borrowed sparse vectors
@@ -181,7 +197,7 @@ assert_eq!(weights.values(), [1.0, -1.0, 2.0, 0.0, 1.0]);
 
 The index type of a sparse vector must implement the trait `vectors::Index`. The crate implements this trait for `u8`, `u16`, `u32`, `u64`, and `usize`.
 
-You can implement `Index` for your own type. The type must also implement `Copy`, `Ord`, `AddAssign`, `vectors::FromUsize`, `vectors::ToUsize`, and the traits `Zero` and `One` of the crate [`num-traits`](https://crates.io/crates/num-traits). These two traits also require `Add` and `Mul`.
+You can implement `Index` for your own type. The type must also implement `Copy`, `Ord`, `AddAssign`, `vectors::FromUsize` (both `from_usize` and `try_from_usize`), `vectors::ToUsize`, and the traits `Zero` and `One` of the crate [`num-traits`](https://crates.io/crates/num-traits). These two traits also require `Add` and `Mul`.
 
 ```rust
 use vectors::sparse::{SparseVec, SparseVector};

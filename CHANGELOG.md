@@ -20,11 +20,22 @@ Please make sure to add your changes to the appropriate categories:
 
 ### Added
 
-- n/a
+- Add `TryFromCanonicalPairs`, a fallible form of `FromCanonicalPairs` that returns an error if the storage cannot hold all pairs. The storages `SparseVecStorage` and `SparseArrayVecStorage` implement it.
+- Add `checked_add`, `checked_sub`, and `checked_mul_add` for sparse vectors. They return an error if the result does not fit in the storage. The result always fits in a `SparseVec`.
+- Add `MulAssign<T>` for `SparseVec` and `SparseArrayVec`. It scales the stored values in place and does not allocate, unless a product is zero.
+- Add `FromUsize::try_from_usize`, which returns `None` if the index type cannot represent the value.
 
 ### Changed
 
-- n/a
+- Breaking: the sparse `Add` and `Sub` take the right operand as `&Self`, as the dense operators and the sparse `MulAdd` do. Write `a + &b` in place of `a + b`.
+- Breaking: `FromUsize` has the new required method `try_from_usize`. A custom index type must implement it.
+- Breaking: the function `sparse::util::canonicalize_entries` takes a slice of scratch positions, which makes the order of equal indices known without an allocator.
+- Breaking: `from_iter_lossy` of the sparse storages keeps the last value of an index in the input. A zero value in this last entry removes the index. In earlier versions, the kept value was not specified.
+- Breaking: `try_from_iter` of `DenseArrayVecStorage` and `SparseArrayVecStorage` stops at the first item that does not fit. It does not read the items after it, so it ends for an iterator that has no end. In earlier versions, such a call did not return, or it panicked. The `excess` field of `DenseArrayVecStorageError::StorageExceeded` and `SparseArrayVecStorageError::StorageExceeded` is therefore a lower bound of the number of items that did not fit, and the message says "at least". In earlier versions, `excess` was the exact number.
+- Breaking: remove the trait `Value`. The mixed `dot` of a dense and a sparse vector accepts every value type that is `Copy + Num`, as the other `dot` implementations do. In earlier versions, only `f32` and `f64` implemented `Value`.
+- Breaking: `DenseVecStorageError` and `SparseVecStorageError` exist only with the feature `alloc`, as the storages that use them do.
+- The dense `dot` and `squared_distance`, and the mixed `squared_distance`, add the terms to eight accumulators and then add the accumulators in a fixed order. A floating-point result can differ from earlier versions in the last bits. The result is the same for every storage.
+- `SparseSliceIter::new` is public, as the constructors of the other storage iterators are.
 
 ### Deprecated
 
@@ -36,11 +47,20 @@ Please make sure to add your changes to the appropriate categories:
 
 ### Fixed
 
-- n/a
+- The iterators of the dense and sparse storages forward `size_hint`, so their `ExactSizeIterator` implementations follow the contract of that trait.
+- The sparse `TryFromIterator` of `SparseVecStorage` reserves the lower bound of the size hint, as `Vec::from_iter` does. An iterator with a large upper bound no longer panics with `capacity overflow`. If most of the reserved memory holds no entry, because the entries have a zero value, the storage releases it.
+- The sparse `Mul` and `MulAdd` do not skip the products of the stored values for a zero factor. A stored NaN or infinity now gives NaN, as the dense operators do.
+- The sparse `Add`, `Sub`, and `MulAdd` of a `SparseArrayVec` panic if the result has more entries than the capacity. In earlier versions, they silently dropped the entries with the largest indices.
+- The sparse `outer_join` and `canonicalize_entries`, and `squared_distance` of two sparse vectors, panic with a message that starts with "parallel slice length mismatch" if a storage gives different numbers of indices and values. Earlier versions ignored a value or panicked with an index error. The sparse `dot` panics in the same case, also if one of the two vectors has no indices. Earlier versions returned zero if one vector had no indices.
+- `DenseVector::indices` panics if the index type cannot represent the length of the vector. In earlier versions, it returned a wrapped range.
 
 ### Performance
 
-- n/a
+- The `FromCanonicalPairs` constructor of `SparseVecStorage` reserves the upper bound of the size hint. If most of the reserved memory holds no entry, the constructor releases it. The sparse operators `+`, `-`, `*`, and `mul_add` use this constructor, so they reserve the memory of the result one time, and the buffers do not grow in steps. They release the memory of the entries that they drop.
+- The dense `dot` and `squared_distance` are about 6 times faster for `f32` vectors with 1,000 or more components. The mixed `squared_distance` of a dense and a sparse vector is about 10 times faster for a dense vector with 1,000,000 components and a sparse vector with 10,000 entries.
+- `from_iter_lossy` of `SparseVecStorage` takes a linear scan instead of a sort if no index of the input is smaller than the index before it. This input needs no buffer other than the buffers of the indices and of the values. Other input needs a temporary buffer that holds all pairs, so its peak memory use is higher than in earlier versions.
+- `from_iter_lossy` of `SparseArrayVecStorage` uses `size_of::<usize>() * N` more bytes of stack than in earlier versions if an index of the input is smaller than the index before it. The function keeps the order of equal indices in a scratch array of `N` positions. Other input uses no scratch array.
+- With the feature `serde`, the deserialization of `DenseVecStorage` and `SparseVecStorage` releases unused buffer capacity. The sparse deserialization checks the order and removes zero values in place, so it does not build a second pair of buffers.
 
 ### Security
 
@@ -48,7 +68,10 @@ Please make sure to add your changes to the appropriate categories:
 
 ### Other
 
-- n/a
+- Replace the glob re-exports of the submodules in `lib.rs`, `dense.rs`, and `sparse.rs` with explicit lists. The public paths do not change.
+- Correct the docs of `GenericSparseVec`, `SparseStorage`, `FromCanonicalPairs`, `Vector`, and the error types of the sparse storages. The `index` field of the errors holds an index value, not a position.
+- The panic message of two dense vectors with different numbers of components is the same for every operation. It starts with "dimension mismatch", as before, and it now says how to correct the call.
+- Remove the unused `cargo-expand` step from CI, and make `CONTRIBUTING.md` list the checks that CI runs.
 
 ## [0.5.0] - 2026-12-18
 
@@ -120,17 +143,17 @@ Please make sure to add your changes to the appropriate categories:
 - `TryFromIterator` and `FromIteratorLossy` traits in crate root for fallible and truncating collection construction.
 - `FromCanonicalPairs` trait for constructing storage from already-canonical pairs.
 - `sparse::util` module with `canonicalize_entries` helper to sort, deduplicate, and drop zero entries from mutable index/value slices.
-- `Storage` trait as foundation for generic vector types.
+- `DenseStorage` and `SparseStorage` traits as the storage abstraction of the generic vector types.
 - `libm` feature for `no_std` support of `Distance::distance` (via `num-traits/libm`).
 
 ### Changed
 
-- `SparseVector` now takes `Idx` as its first type parameter: `SparseVector<Idx, T, S>`.
+- `GenericSparseVec<Idx, T, S>` takes `Idx` as its first type parameter.
 - Cross-type operations (`Dot`, `Distance`) with `DenseVector` require `Idx: Into<usize>`.
 - `SparseVecStorage` and `SparseArrayVecStorage` storage layout changed from AoS to SoA.
 - Construction now uses `TryFromIterator`, `FromIteratorLossy`, and `FromCanonicalPairs`.
 - `Dot<SparseVector<T>>` and `Distance<SparseVector<T>>` now implemented for `DenseVector<T>`.
-- All binary ops (`Add`, `Sub`, `MulAdd`) now consistently take `&Self` for the right-hand side.
+- The binary operators of dense vectors (`Add`, `Sub`, `MulAdd`) and the sparse `MulAdd` take `&Self` for the right-hand side.
 - Replace naïve linear probing dot product algorithm with a galloping one.
 - Updated dependencies:
   - `arrayvec` from `0.4` to `0.7`
@@ -182,7 +205,7 @@ Please make sure to add your changes to the appropriate categories:
 
 - Complete module restructuring into `dense::heap`, `dense::stack`, `sparse::heap`, `sparse::stack` hierarchy.
 - `Dot` trait now returns associated `Scalar` type instead of hard-coded `f64`.
-- `DenseVector` and `SparseVector` no longer wrap components in `Item<T>` — they store `Vec<T>` and `Vec<(usize, T)>` directly.
+- `DenseVector` and `SparseVector` no longer wrap components in `Item<T>`: they store `Vec<T>` and `Vec<(usize, T)>` directly.
 - `IntoIterator` for `DenseVector` now yields `(usize, T)` instead of just `T`.
 - Iteration now uses `ordered_iter` for sparse vector inner/outer joins.
 - Operators now support both owned (`Self`) and reference (`&Self`) right-hand sides.

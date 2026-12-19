@@ -26,7 +26,7 @@ use std::ops::AddAssign;
 
 #[cfg(any(feature = "std", feature = "libm"))]
 use num_traits::real::Real;
-use num_traits::{Num, One, Zero};
+use num_traits::{One, Zero};
 
 pub mod dense;
 pub mod sparse;
@@ -34,7 +34,7 @@ pub mod sparse;
 mod common;
 mod iter;
 
-pub use self::iter::*;
+pub use self::iter::{FromIteratorLossy, TryFromIterator};
 
 // Compiles the examples in "README.md" as doctests. The examples need the
 // `Vec`-backed types and `Distance::distance`, so the doctests exist only in
@@ -68,32 +68,70 @@ impl Index for usize {}
 /// Implemented for `u8`, `u16`, `u32`, `u64`, and `usize`.
 pub trait FromUsize: Sized {
     /// Convert from `usize` to `Self`.
+    ///
+    /// If `Self` cannot represent `value`, the result is not specified, and it
+    /// can be a wrapped value. For the integer types of this crate, the
+    /// function wraps the value as an `as` cast does. Use
+    /// [`try_from_usize`](FromUsize::try_from_usize) to check the value.
     fn from_usize(value: usize) -> Self;
+
+    /// Convert from `usize` to `Self`, or return `None` if `Self` cannot
+    /// represent `value`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use vectors::FromUsize;
+    ///
+    /// assert_eq!(u8::try_from_usize(255), Some(255));
+    /// assert_eq!(u8::try_from_usize(256), None);
+    /// ```
+    fn try_from_usize(value: usize) -> Option<Self>;
 }
 
 impl FromUsize for u8 {
     fn from_usize(value: usize) -> Self {
         value as u8
     }
+
+    fn try_from_usize(value: usize) -> Option<Self> {
+        u8::try_from(value).ok()
+    }
 }
 impl FromUsize for u16 {
     fn from_usize(value: usize) -> Self {
         value as u16
+    }
+
+    fn try_from_usize(value: usize) -> Option<Self> {
+        u16::try_from(value).ok()
     }
 }
 impl FromUsize for u32 {
     fn from_usize(value: usize) -> Self {
         value as u32
     }
+
+    fn try_from_usize(value: usize) -> Option<Self> {
+        u32::try_from(value).ok()
+    }
 }
 impl FromUsize for u64 {
     fn from_usize(value: usize) -> Self {
         value as u64
     }
+
+    fn try_from_usize(value: usize) -> Option<Self> {
+        u64::try_from(value).ok()
+    }
 }
 impl FromUsize for usize {
     fn from_usize(value: usize) -> Self {
         value
+    }
+
+    fn try_from_usize(value: usize) -> Option<Self> {
+        Some(value)
     }
 }
 
@@ -135,23 +173,15 @@ impl ToUsize for usize {
     }
 }
 
-/// Scalar value types that can be stored as vector components.
-///
-/// This trait is implemented for `f32` and `f64`. Implementors must
-/// be [`Num`] (supporting basic arithmetic) and
-/// [`Copy`].
-pub trait Value: Num + Copy {}
-
-impl Value for f32 {}
-impl Value for f64 {}
-
-/// The base trait for vector types, covering comparisons,
-/// basic numeric operations, and the dot product.
+/// The base trait for vector types. It gives the number of stored components.
 pub trait Vector {
     /// The type of the `Vector`'s scalar components.
     type Value;
 
-    /// The number of components in `self`.
+    /// The number of stored components of `self`.
+    ///
+    /// For a dense vector, this is its length. For a sparse vector, this is the
+    /// number of stored entries, not the dimension.
     #[must_use]
     fn len(&self) -> usize;
 

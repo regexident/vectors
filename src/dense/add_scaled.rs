@@ -1,5 +1,6 @@
 use num_traits::Num;
 
+use crate::common::{assert_parallel_slices, assert_same_dimension};
 use crate::sparse::{GenericSparseVec, SparseStorage};
 use crate::{AddScaledAssign, Index};
 
@@ -22,16 +23,12 @@ where
     /// # Panics
     ///
     /// Panics if `self` and `rhs` have different lengths. `self` does not change
-    /// in this case.
+    /// in this case. To give `self` the length of `rhs`, change it before the
+    /// call, for example with `DenseVec::resize`.
     fn add_scaled_assign(&mut self, factor: T, rhs: &GenericDenseVec<T, S2>) {
         let lhs_slice = self.storage.values_mut();
         let rhs_slice = rhs.storage.values();
-        assert_eq!(
-            lhs_slice.len(),
-            rhs_slice.len(),
-            "dimension mismatch. Give `self` and `rhs` the same number of \
-             components, for example with `DenseVec::resize`."
-        );
+        assert_same_dimension(lhs_slice.len(), rhs_slice.len());
 
         for (lhs, rhs) in lhs_slice.iter_mut().zip(rhs_slice) {
             *lhs = *lhs + factor * *rhs;
@@ -73,12 +70,7 @@ where
     fn add_scaled_assign(&mut self, factor: T, rhs: &GenericSparseVec<Idx, T, S2>) {
         let lhs_slice = self.storage.values_mut();
         let (indices, values) = (rhs.storage.indices(), rhs.storage.values());
-        assert_eq!(
-            indices.len(),
-            values.len(),
-            "the sparse storage gives different numbers of indices and values. \
-             Give one value for each index."
-        );
+        assert_parallel_slices(indices, values);
 
         // The last index of a canonical vector is its largest index. This check
         // thus finds an index beyond the length before a component changes.

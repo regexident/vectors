@@ -3,7 +3,7 @@ use proptest::prelude::*;
 use test_strategy::proptest;
 
 use vectors::dense::{DenseVec, DenseVecStorage, DenseVector};
-use vectors::sparse::{SparseVec, SparseVector};
+use vectors::sparse::{SparseArrayVec, SparseVec, SparseVector};
 use vectors::{Distance, Dot, TryFromIterator};
 
 /// Convert a sparse vector to a dense equivalent by zero-filling missing indices.
@@ -11,8 +11,8 @@ fn to_dense<T: Copy + Zero>(sparse: &SparseVec<usize, T>) -> DenseVec<T> {
     let max_index = sparse.indices().iter().copied().max().unwrap_or(0);
     let capacity = max_index + 1;
     let mut dense_components = vec![T::zero(); capacity];
-    for i in 0..sparse.len() {
-        dense_components[sparse.indices()[i]] = sparse.values()[i];
+    for position in 0..sparse.len() {
+        dense_components[sparse.indices()[position]] = sparse.values()[position];
     }
     DenseVec::from(DenseVecStorage::from(dense_components))
 }
@@ -45,14 +45,66 @@ fn sparse_strategy() -> impl Strategy<Value = SparseVec<usize, f64>> {
     })
 }
 
+/// The capacity of the `SparseArrayVec` storage in the parity tests.
+const CAPACITY: usize = 6;
+
+/// Makes sparse vectors with at most `CAPACITY` entries.
+fn bounded_sparse_strategy() -> impl Strategy<Value = SparseVec<usize, f64>> {
+    sparse_strategy().prop_filter("the vector must fit in the capacity", |vector| {
+        vector.len() <= CAPACITY
+    })
+}
+
+fn to_array_vec(sparse: &SparseVec<usize, f64>) -> SparseArrayVec<usize, f64, CAPACITY> {
+    SparseArrayVec::try_from_iter(
+        sparse
+            .indices()
+            .iter()
+            .copied()
+            .zip(sparse.values().iter().copied()),
+    )
+    .unwrap()
+}
+
 // MARK: Parity properties
+
+/// The checked operations on a `SparseArrayVec` give the result of the `SparseVec`
+/// if it fits in the capacity, and an error otherwise. The union of the entries
+/// of two vectors can exceed the capacity.
+#[proptest]
+fn checked_sparse_array_vec_operations_equal_sparse_vec_operations(
+    #[strategy(bounded_sparse_strategy())] a: SparseVec<usize, f64>,
+    #[strategy(bounded_sparse_strategy())] b: SparseVec<usize, f64>,
+) {
+    let array_a = to_array_vec(&a);
+    let array_b = to_array_vec(&b);
+
+    let expected_sum = a.clone() + &b;
+    let expected_difference = a.clone() - &b;
+    let expected_mul_add = a.mul_add(2.0, &b);
+
+    for (actual, expected) in [
+        (array_a.clone().checked_add(&array_b), expected_sum),
+        (array_a.clone().checked_sub(&array_b), expected_difference),
+        (array_a.checked_mul_add(2.0, &array_b), expected_mul_add),
+    ] {
+        match actual {
+            Ok(actual) => {
+                assert!(expected.len() <= CAPACITY);
+                assert_eq!(actual.indices(), expected.indices());
+                assert_eq!(actual.values(), expected.values());
+            }
+            Err(_) => assert!(expected.len() > CAPACITY),
+        }
+    }
+}
 
 #[proptest]
 fn sparse_add_equals_dense_add(
     #[strategy(sparse_strategy())] a: SparseVec<usize, f64>,
     #[strategy(sparse_strategy())] b: SparseVec<usize, f64>,
 ) {
-    let sparse_result = a.clone() + b.clone();
+    let sparse_result = a.clone() + &b;
     let dense_a = to_dense(&a);
     let dense_b = to_dense(&b);
     let max_len = dense_a.len().max(dense_b.len());
@@ -69,7 +121,7 @@ fn sparse_sub_equals_dense_sub(
     #[strategy(sparse_strategy())] a: SparseVec<usize, f64>,
     #[strategy(sparse_strategy())] b: SparseVec<usize, f64>,
 ) {
-    let sparse_result = a.clone() - b.clone();
+    let sparse_result = a.clone() - &b;
     let dense_a = to_dense(&a);
     let dense_b = to_dense(&b);
     let max_len = dense_a.len().max(dense_b.len());
@@ -174,7 +226,7 @@ mod edge_cases {
         let dist: f64 = a.squared_distance(&b);
         assert_eq!(dot, 0.0);
         assert_eq!(dist, 0.0);
-        let sum = a + b;
+        let sum = a + &b;
         assert!(sum.is_empty());
     }
 

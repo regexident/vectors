@@ -6,14 +6,18 @@ use num_traits::Zero;
 use thiserror::Error;
 
 #[cfg(feature = "alloc")]
+use crate::common::shrink_grown_buffer;
+#[cfg(feature = "alloc")]
+use crate::common::shrink_reserved_buffers;
+#[cfg(feature = "alloc")]
 use alloc::vec::Vec;
 
-use crate::common::PARALLEL_SLICE_LENGTH_MISMATCH;
+use crate::common::assert_parallel_slices;
 use crate::{FromIteratorLossy, Index, TryFromIterator};
 
 #[cfg(feature = "alloc")]
 use super::SparseVecIntoIter;
-use super::util::canonicalize_entries;
+use super::util::{canonicalize_entries, compact_last_of_runs};
 
 use super::{SparseArrayVecIntoIter, SparseSliceIter};
 
@@ -26,28 +30,93 @@ use super::{SparseArrayVecIntoIter, SparseSliceIter};
 /// all of the following invariants. Violating any of them will produce
 /// a silently corrupted storage:
 ///
-/// 1. **Strictly increasing indices**, each index must be strictly
-///    greater than the previous one. Equality or inversion both
-///    corrupt the ordering.
-/// 2. **No duplicate indices**, each index must appear at most once.
-///    A duplicate effectively merges two entries with the same key
-///    into parallel slices, violating the 1:1 correspondence.
+/// 1. **Strictly increasing indices**: each index must be strictly
+///    greater than the index before it. An equal index or a smaller index
+///    corrupts the order, and an index that appears two times gives two
+///    entries with the same key.
 ///
-/// The call SHOULD also guarantee that the iterator yields pairs
+/// The caller SHOULD also guarantee that the iterator yields pairs
 /// satisfying the following invariants:
 ///
-/// 1. **No zero values**, every value should be non-zero.
+/// 1. **No zero values**: every value should be non-zero.
 ///
-/// This is a low-level building block. Higher-level operations
-/// (`outer_join`, in-place `Mul`, etc.) produce canonical output and
-/// route through this constructor as a fast path.
+/// This is a low-level building block. The sparse arithmetic operators `+`,
+/// `-`, `*`, and `mul_add` produce canonical output and build their result
+/// through this trait. A storage that does not implement this trait, such as
+/// [`SparseSliceStorage`], does not support these operators.
 ///
 /// A storage with a fixed capacity stores the first `N` pairs and discards
 /// the pairs that follow. For example, [`SparseArrayVecStorage`] discards
-/// every pair after the first `N`.
+/// every pair after the first `N`. [`TryFromCanonicalPairs`] returns an error
+/// in this case.
+///
+/// The operators find a discarded pair by its count. They count the pairs that
+/// the storage takes from the iterator, and they compare this count with the
+/// length of the storage. They panic if the length is smaller than the count
+/// or if a pair is left in the iterator. For this reason, an implementation
+/// must hold every pair that it takes from the iterator, unless the pair does
+/// not fit in the capacity. A storage with a fixed capacity can stop taking
+/// pairs when it is full, or it can take all pairs and keep only the first
+/// ones. The operators detect both cases.
 pub trait FromCanonicalPairs<Idx, T>: Sized {
     /// Construct `Self` from guaranteed-canonical `(index, value)` pairs.
     fn from_canonical_pairs(iter: impl IntoIterator<Item = (Idx, T)>) -> Self;
+}
+
+/// Checks in a debug build that `indices` is strictly increasing, which is the
+/// first invariant of [`FromCanonicalPairs`].
+fn debug_assert_strictly_increasing<Idx: Ord>(indices: &[Idx]) {
+    debug_assert!(
+        indices.windows(2).all(|pair| pair[0] < pair[1]),
+        "FromCanonicalPairs requires strictly increasing indices"
+    );
+}
+
+/// The fallible form of [`FromCanonicalPairs`].
+///
+/// The caller must give pairs that satisfy the invariants of
+/// [`FromCanonicalPairs`]. If the storage cannot hold all pairs, the function
+/// returns an error and does not discard pairs without a signal.
+///
+/// [`SparseVecStorage`] can hold any number of pairs, so its error type is
+/// [`Infallible`](core::convert::Infallible). [`SparseArrayVecStorage`] returns
+/// [`SparseArrayVecStorageError::StorageExceeded`] if the pairs do not fit in
+/// the capacity `N`.
+pub trait TryFromCanonicalPairs<Idx, T>: Sized {
+    /// The type that the function returns if the storage cannot hold all pairs.
+    type Error;
+
+    /// Constructs `Self` from canonical `(index, value)` pairs, or returns an
+    /// error if the storage cannot hold all of them.
+    ///
+    /// # Errors
+    ///
+    /// For [`SparseArrayVecStorage`], returns
+    /// [`SparseArrayVecStorageError::StorageExceeded`] if the iterator yields
+    /// more pairs than the capacity `N`. For [`SparseVecStorage`], the error
+    /// type is [`Infallible`](core::convert::Infallible), so the function never
+    /// returns an error.
+    fn try_from_canonical_pairs(
+        iter: impl IntoIterator<Item = (Idx, T)>,
+    ) -> Result<Self, Self::Error>;
+}
+
+/// Makes an empty `Vec` with room for the upper bound of a size hint.
+///
+/// The operators of this crate pass iterators with a filter. The lower bound
+/// of such an iterator is `0`, and a `Vec` that grows from it reallocates
+/// many times. The upper bound is the number of input pairs. If the memory
+/// manager cannot reserve the upper bound, the function reserves the lower
+/// bound only.
+#[cfg(feature = "alloc")]
+fn vec_for_size_hint<T>(lower: usize, upper: Option<usize>) -> Vec<T> {
+    let mut vec = Vec::new();
+
+    if vec.try_reserve_exact(upper.unwrap_or(lower)).is_err() {
+        vec.reserve_exact(lower);
+    }
+
+    vec
 }
 
 /// Backing storage for vector components.
@@ -55,7 +124,8 @@ pub trait FromCanonicalPairs<Idx, T>: Sized {
 /// This trait gives read access to the indices and values. For mutable
 /// access, see [`SparseStorageMut`].
 ///
-/// Implemented by the storages for `Vec<T>`, `ArrayVec<T, N>`, and `&[T]`.
+/// Implemented by the storages for `Vec<Idx>` and `Vec<T>`, for `ArrayVec<Idx, N>`
+/// and `ArrayVec<T, N>`, and for `&[Idx]` and `&[T]`.
 pub trait SparseStorage<Idx, T> {
     /// The iterator type returned by [`iter`](SparseStorage::iter).
     type Iter<'a>: Iterator<Item = (Idx, T)>
@@ -99,23 +169,70 @@ pub trait SparseStorageMut<Idx, T>: SparseStorage<Idx, T> {
     fn values_mut(&mut self) -> &mut [T];
 }
 
+// MARK: Order Check
+
+/// The reason that an index violates the order of the indices of a storage.
+///
+/// The error enums of the `Vec` storage and of the `ArrayVec` storage have a
+/// variant for each reason, and they implement `From<OrderError<Idx>>`.
+#[derive(Clone, Copy, Eq, PartialEq, Debug)]
+pub(crate) enum OrderError<Idx> {
+    /// The index is smaller than the index before it.
+    Unsorted(Idx),
+    /// The index is equal to the index before it.
+    Duplicate(Idx),
+}
+
+/// Checks that `index` is larger than the index before it, and then makes
+/// `index` the index before the next one.
+///
+/// If `previous` is `None`, `index` is the first index, and the check passes.
+fn check_order<Idx: Ord + Copy>(
+    previous: &mut Option<Idx>,
+    index: Idx,
+) -> Result<(), OrderError<Idx>> {
+    if let Some(before) = *previous {
+        match index.cmp(&before) {
+            Ordering::Greater => {}
+            Ordering::Equal => return Err(OrderError::Duplicate(index)),
+            Ordering::Less => return Err(OrderError::Unsorted(index)),
+        }
+    }
+
+    *previous = Some(index);
+
+    Ok(())
+}
+
 // MARK: Vec Storage
 
-/// Errors that can occur when constructing a sparse vector from unsorted input.
+/// Errors that can occur when constructing a sparse vector from input that is
+/// not in strictly increasing order of the indices.
+#[cfg(feature = "alloc")]
 #[derive(Clone, Eq, PartialEq, Debug, Error)]
 pub enum SparseVecStorageError<Idx> {
-    /// Indices are not in strictly increasing order; the value at this index was out of order.
+    /// An index is smaller than the index before it.
     #[error("unsorted sparse-vector keys at index {index}")]
     UnsortedIndices {
-        /// The index in the input where the unsorted entry was found.
+        /// The index value of the entry that is smaller than the index before it.
         index: Idx,
     },
-    /// The same index appears more than once; this is the second occurrence.
+    /// An index is equal to the index before it.
     #[error("duplicate sparse-vector key {index}")]
     DuplicateIndices {
-        /// The index that appears more than once.
+        /// The index value that is equal to the index before it.
         index: Idx,
     },
+}
+
+#[cfg(feature = "alloc")]
+impl<Idx> From<OrderError<Idx>> for SparseVecStorageError<Idx> {
+    fn from(error: OrderError<Idx>) -> Self {
+        match error {
+            OrderError::Unsorted(index) => Self::UnsortedIndices { index },
+            OrderError::Duplicate(index) => Self::DuplicateIndices { index },
+        }
+    }
 }
 
 /// Heap-allocated storage for a sparse vector.
@@ -184,6 +301,67 @@ where
     }
 }
 
+#[cfg(feature = "alloc")]
+impl<Idx, T> SparseVecStorage<Idx, T> {
+    /// Creates the storage from two buffers that hold all entries of the input.
+    ///
+    /// The buffers must have the same length. The indices must be strictly
+    /// increasing. This includes the entries with a zero value, which the
+    /// storage does not keep.
+    ///
+    /// The function removes the entries with a zero value in place, so it does
+    /// not copy the entries into new buffers. It then releases the unused
+    /// capacity of both buffers.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SparseVecStorageError::UnsortedIndices`] if an index is
+    /// smaller than the index before it, and
+    /// [`SparseVecStorageError::DuplicateIndices`] if an index is equal to the
+    /// index before it.
+    #[cfg(feature = "serde")]
+    pub(super) fn try_from_buffers(
+        mut indices: Vec<Idx>,
+        mut values: Vec<T>,
+    ) -> Result<Self, SparseVecStorageError<Idx>>
+    where
+        Idx: Ord + Copy,
+        T: Zero,
+    {
+        debug_assert_eq!(indices.len(), values.len());
+
+        let mut previous = None;
+        let mut kept = 0;
+
+        for position in 0..indices.len() {
+            check_order(&mut previous, indices[position])?;
+
+            if values[position].is_zero() {
+                continue;
+            }
+
+            indices.swap(kept, position);
+            values.swap(kept, position);
+            kept += 1;
+        }
+
+        indices.truncate(kept);
+        values.truncate(kept);
+        shrink_grown_buffer(&mut indices);
+        shrink_grown_buffer(&mut values);
+
+        debug_assert_strictly_increasing(&indices);
+
+        Ok(Self { indices, values })
+    }
+
+    /// The capacities of the buffers of the indices and of the values.
+    #[cfg(all(test, feature = "serde"))]
+    pub(super) fn capacities(&self) -> (usize, usize) {
+        (self.indices.capacity(), self.values.capacity())
+    }
+}
+
 /// Constructs a [`SparseVecStorage`] from a sorted, unique iterator.
 ///
 /// The indices of all entries must be strictly increasing. This includes
@@ -202,29 +380,28 @@ where
         I: IntoIterator<Item = (Idx, T)>,
     {
         let iter = iter.into_iter();
-        let (lo, hi) = iter.size_hint();
-        let cap = hi.unwrap_or(lo);
-        let mut indices = Vec::with_capacity(cap);
-        let mut values = Vec::with_capacity(cap);
-        let mut prev_index: Option<Idx> = None;
+
+        // The upper bound of the size hint can be much larger than the number of
+        // entries that the storage keeps, for example when the iterator has a
+        // filter or when it skips the zero values. Thus only the lower bound is
+        // a safe reservation, as in `Vec::from_iter`.
+        let (lower, _) = iter.size_hint();
+        let mut indices = Vec::with_capacity(lower);
+        let mut values = Vec::with_capacity(lower);
+        let mut previous: Option<Idx> = None;
 
         for (index, value) in iter {
-            if let Some(prev) = prev_index {
-                if index <= prev {
-                    return if index == prev {
-                        Err(SparseVecStorageError::DuplicateIndices { index })
-                    } else {
-                        Err(SparseVecStorageError::UnsortedIndices { index })
-                    };
-                }
-            }
-            prev_index = Some(index);
+            check_order(&mut previous, index)?;
 
             if !value.is_zero() {
                 indices.push(index);
                 values.push(value);
             }
         }
+
+        // The reservation counts the entries with a zero value, which the storage
+        // does not keep. Release the memory of the unused slots.
+        shrink_reserved_buffers(&mut indices, &mut values);
 
         Ok(Self { indices, values })
     }
@@ -240,12 +417,47 @@ where
     where
         I: IntoIterator<Item = (Idx, T)>,
     {
-        let (mut indices, mut values): (Vec<Idx>, Vec<T>) = iter.into_iter().unzip();
-        let len = canonicalize_entries(&mut indices, &mut values, true);
-        indices.truncate(len);
-        values.truncate(len);
-        indices.shrink_to_fit();
-        values.shrink_to_fit();
+        let iter = iter.into_iter();
+
+        // The upper bound of the size hint is not a safe reservation, because
+        // the iterator can have many more items than the storage keeps. The
+        // pairs go into the two final buffers at once, so the input with
+        // non-decreasing indices needs no other buffer.
+        let (lower, _) = iter.size_hint();
+        let mut indices: Vec<Idx> = Vec::with_capacity(lower);
+        let mut values: Vec<T> = Vec::with_capacity(lower);
+        let mut is_sorted = true;
+
+        for (index, value) in iter {
+            is_sorted &= indices.last().is_none_or(|last| *last <= index);
+            indices.push(index);
+            values.push(value);
+        }
+
+        if !is_sorted {
+            // The sort is stable, so the last pair of an index in the input is
+            // the last pair of its run after the sort. The sort needs the
+            // pairs in one buffer. The method `drain` keeps the capacity of
+            // the two buffers, so they take the sorted pairs back without a
+            // new allocation.
+            let mut pairs: Vec<(Idx, T)> = indices.drain(..).zip(values.drain(..)).collect();
+
+            pairs.sort_by_key(|pair| pair.0);
+
+            for (index, value) in pairs {
+                indices.push(index);
+                values.push(value);
+            }
+        }
+
+        let kept = compact_last_of_runs(&mut indices, &mut values);
+
+        indices.truncate(kept);
+        values.truncate(kept);
+
+        shrink_grown_buffer(&mut indices);
+        shrink_grown_buffer(&mut values);
+
         Self { indices, values }
     }
 }
@@ -256,23 +468,37 @@ where
     Idx: Ord + Copy,
 {
     fn from_canonical_pairs(iter: impl IntoIterator<Item = (Idx, T)>) -> Self {
-        let (indices, values): (Vec<Idx>, Vec<T>) = iter.into_iter().unzip();
+        let iter = iter.into_iter();
+        let (lower, upper) = iter.size_hint();
+        let mut indices = vec_for_size_hint(lower, upper);
+        let mut values = vec_for_size_hint(lower, upper);
 
-        if cfg!(debug_assertions) {
-            let mut prev_index: Option<Idx> = None;
-
-            for (index, _) in indices.iter().zip(values.iter()) {
-                if let Some(prev) = prev_index {
-                    debug_assert!(
-                        *index > prev,
-                        "FromCanonicalPairs requires strictly increasing indices"
-                    );
-                }
-                prev_index = Some(*index);
-            }
+        for (index, value) in iter {
+            indices.push(index);
+            values.push(value);
         }
 
+        debug_assert_strictly_increasing(&indices);
+
+        // A filter in the iterator makes the upper bound larger than the number
+        // of pairs. Release the memory of the unused slots.
+        shrink_reserved_buffers(&mut indices, &mut values);
+
         Self { indices, values }
+    }
+}
+
+#[cfg(feature = "alloc")]
+impl<Idx, T> TryFromCanonicalPairs<Idx, T> for SparseVecStorage<Idx, T>
+where
+    Idx: Ord + Copy,
+{
+    type Error = core::convert::Infallible;
+
+    fn try_from_canonical_pairs(
+        iter: impl IntoIterator<Item = (Idx, T)>,
+    ) -> Result<Self, Self::Error> {
+        Ok(Self::from_canonical_pairs(iter))
     }
 }
 
@@ -289,29 +515,44 @@ where
 
 // MARK: ArrayVec Storage
 
-/// Errors that can occur when constructing a sparse vector from unsorted input.
+/// Errors that can occur when constructing a sparse vector from input that is
+/// not in strictly increasing order of the indices, or that has more entries
+/// than the capacity.
 #[derive(Clone, Eq, PartialEq, Debug, Error)]
 pub enum SparseArrayVecStorageError<Idx> {
-    /// Indices are not in strictly increasing order; the value at this index was out of order.
+    /// An index is smaller than the index before it.
     #[error("unsorted sparse-vector keys at index {index}")]
     UnsortedIndices {
-        /// The index in the input where the unsorted entry was found.
+        /// The index value of the entry that is smaller than the index before it.
         index: Idx,
     },
-    /// The same index appears more than once; this is the second occurrence.
+    /// An index is equal to the index before it.
     #[error("duplicate sparse-vector key {index}")]
     DuplicateIndices {
-        /// The index that appears more than once.
+        /// The index value that is equal to the index before it.
         index: Idx,
     },
     /// The iterator yielded more entries than the storage's fixed capacity.
     ///
     /// Entries with a zero value do not use capacity, so they do not count.
-    #[error("storage capacity exceeded by {excess}")]
+    #[error("storage capacity exceeded by at least {excess}")]
     StorageExceeded {
-        /// The number of entries that could not be stored.
+        /// A lower bound of the number of entries that did not fit.
+        ///
+        /// The constructor stops at the first entry that does not fit. It does
+        /// not count the entries after it, so the real number of entries that
+        /// did not fit can be larger than `excess`.
         excess: usize,
     },
+}
+
+impl<Idx> From<OrderError<Idx>> for SparseArrayVecStorageError<Idx> {
+    fn from(error: OrderError<Idx>) -> Self {
+        match error {
+            OrderError::Unsorted(index) => Self::UnsortedIndices { index },
+            OrderError::Duplicate(index) => Self::DuplicateIndices { index },
+        }
+    }
 }
 
 /// Stack-allocated sparse storage with fixed capacity `N`.
@@ -397,33 +638,21 @@ where
     where
         I: IntoIterator<Item = (Idx, T)>,
     {
-        let mut iter = iter.into_iter();
-
         let mut indices = ArrayVec::<Idx, N>::new();
         let mut values = ArrayVec::<T, N>::new();
-        let mut prev_index: Option<Idx> = None;
+        let mut previous: Option<Idx> = None;
 
-        while let Some((index, value)) = iter.next() {
-            if let Some(prev) = prev_index {
-                if index <= prev {
-                    return if index == prev {
-                        Err(SparseArrayVecStorageError::DuplicateIndices { index })
-                    } else {
-                        Err(SparseArrayVecStorageError::UnsortedIndices { index })
-                    };
-                }
-            }
-            prev_index = Some(index);
+        for (index, value) in iter {
+            check_order(&mut previous, index)?;
 
             if value.is_zero() {
                 continue;
             }
 
             if indices.is_full() {
-                // This entry and all later non-zero entries do not fit.
-                let excess = 1 + iter.filter(|(_, value)| !value.is_zero()).count();
-
-                return Err(SparseArrayVecStorageError::StorageExceeded { excess });
+                // This entry does not fit. The function does not read the
+                // entries after it, so it also ends for an iterator without an end.
+                return Err(SparseArrayVecStorageError::StorageExceeded { excess: 1 });
             }
 
             indices.push(index);
@@ -434,30 +663,69 @@ where
     }
 }
 
-// #[cfg(feature = "alloc")]
 impl<Idx, T, const N: usize> FromIteratorLossy<(Idx, T)> for SparseArrayVecStorage<Idx, T, N>
 where
     Idx: Ord + Copy,
     T: Zero + PartialEq + Clone,
 {
+    /// Constructs the storage from the first `N` pairs of `iter`.
+    ///
+    /// The pairs after the first `N` are discarded. The last pair of an index
+    /// wins, and an index whose last value is zero is removed.
+    ///
+    /// If the indices of the pairs are non-decreasing, the function works in
+    /// place and needs no scratch space. Otherwise it uses
+    /// `size_of::<usize>() * N` more bytes of stack.
     fn from_iter_lossy<I>(iter: I) -> Self
     where
         I: IntoIterator<Item = (Idx, T)>,
     {
         let mut indices = ArrayVec::<Idx, N>::new();
         let mut values = ArrayVec::<T, N>::new();
+        let mut is_sorted = true;
 
         for (index, value) in iter.into_iter().take(N) {
+            is_sorted &= indices.last().is_none_or(|last| *last <= index);
             indices.push(index);
             values.push(value);
         }
 
-        let len = canonicalize_entries(indices.as_mut_slice(), values.as_mut_slice(), true);
+        let len = if is_sorted {
+            compact_last_of_runs(indices.as_mut_slice(), values.as_mut_slice())
+        } else {
+            canonicalize_with_scratch(&mut indices, &mut values)
+        };
+
         indices.truncate(len);
         values.truncate(len);
 
         Self { indices, values }
     }
+}
+
+/// Canonicalizes entries of any order and returns the number of kept entries.
+///
+/// The array of `N` positions is the scratch space of `canonicalize_entries`.
+/// It lives in this function, which the compiler does not inline, so a caller
+/// that does not call this function does not reserve stack for the array.
+#[inline(never)]
+fn canonicalize_with_scratch<Idx, T, const N: usize>(
+    indices: &mut ArrayVec<Idx, N>,
+    values: &mut ArrayVec<T, N>,
+) -> usize
+where
+    Idx: Ord + Copy,
+    T: Zero + PartialEq + Clone,
+{
+    let mut positions = [0_usize; N];
+    let count = indices.len();
+
+    canonicalize_entries(
+        indices.as_mut_slice(),
+        values.as_mut_slice(),
+        &mut positions[..count],
+        true,
+    )
 }
 
 impl<Idx, T, const N: usize> FromCanonicalPairs<Idx, T> for SparseArrayVecStorage<Idx, T, N>
@@ -472,21 +740,39 @@ where
             values.push(value);
         }
 
-        if cfg!(debug_assertions) {
-            let mut prev_index: Option<Idx> = None;
-
-            for (index, _) in indices.iter().zip(values.iter()) {
-                if let Some(prev) = prev_index {
-                    debug_assert!(
-                        *index > prev,
-                        "FromCanonicalPairs requires strictly increasing indices"
-                    );
-                }
-                prev_index = Some(*index);
-            }
-        }
+        debug_assert_strictly_increasing(&indices);
 
         Self { indices, values }
+    }
+}
+
+impl<Idx, T, const N: usize> TryFromCanonicalPairs<Idx, T> for SparseArrayVecStorage<Idx, T, N>
+where
+    Idx: Ord + Copy,
+{
+    type Error = SparseArrayVecStorageError<Idx>;
+
+    /// Returns [`SparseArrayVecStorageError::StorageExceeded`] if the iterator
+    /// yields more pairs than the capacity `N`. The field `excess` of the error
+    /// is a lower bound of the number of pairs that did not fit.
+    fn try_from_canonical_pairs(
+        iter: impl IntoIterator<Item = (Idx, T)>,
+    ) -> Result<Self, Self::Error> {
+        let mut indices = ArrayVec::<Idx, N>::new();
+        let mut values = ArrayVec::<T, N>::new();
+
+        for (index, value) in iter {
+            if indices.is_full() {
+                return Err(SparseArrayVecStorageError::StorageExceeded { excess: 1 });
+            }
+
+            indices.push(index);
+            values.push(value);
+        }
+
+        debug_assert_strictly_increasing(&indices);
+
+        Ok(Self { indices, values })
     }
 }
 
@@ -580,11 +866,7 @@ impl<'a, Idx, T> SparseSliceStorage<'a, Idx, T> {
     }
 
     pub(super) const fn from_canonical_slices(indices: &'a [Idx], values: &'a [T]) -> Self {
-        assert!(
-            indices.len() == values.len(),
-            "{}",
-            PARALLEL_SLICE_LENGTH_MISMATCH
-        );
+        assert_parallel_slices(indices, values);
 
         Self { indices, values }
     }
@@ -638,214 +920,4 @@ where
 }
 
 #[cfg(all(test, feature = "std"))]
-mod tests {
-    use super::*;
-    use crate::TryFromIterator;
-
-    #[test]
-    fn vec_unsorted_indices() {
-        let err = SparseVecStorage::<u32, f64>::try_from_iter([(2, 1.0), (1, 2.0)]).unwrap_err();
-        assert_eq!(err, SparseVecStorageError::UnsortedIndices { index: 1 });
-    }
-
-    #[test]
-    fn vec_duplicate_indices() {
-        let err = SparseVecStorage::<u32, f64>::try_from_iter([(1, 1.0), (1, 2.0)]).unwrap_err();
-        assert_eq!(err, SparseVecStorageError::DuplicateIndices { index: 1 });
-    }
-
-    #[test]
-    fn array_vec_capacity_exceeded() {
-        let err =
-            SparseArrayVecStorage::<u32, f64, 2>::try_from_iter([(0, 1.0), (1, 2.0), (2, 3.0)])
-                .unwrap_err();
-        assert_eq!(
-            err,
-            SparseArrayVecStorageError::StorageExceeded { excess: 1 }
-        );
-    }
-
-    #[test]
-    fn array_vec_unsorted_indices() {
-        let err =
-            SparseArrayVecStorage::<u32, f64, 3>::try_from_iter([(2, 1.0), (1, 2.0)]).unwrap_err();
-        assert_eq!(
-            err,
-            SparseArrayVecStorageError::UnsortedIndices { index: 1 }
-        );
-    }
-
-    #[test]
-    fn array_vec_duplicate_indices() {
-        let err =
-            SparseArrayVecStorage::<u32, f64, 3>::try_from_iter([(1, 1.0), (1, 2.0)]).unwrap_err();
-        assert_eq!(
-            err,
-            SparseArrayVecStorageError::DuplicateIndices { index: 1 }
-        );
-    }
-
-    #[test]
-    fn vec_unsorted_indices_with_zero_value() {
-        for input in [[(5, 1.0), (3, 0.0)], [(5, 0.0), (3, 1.0)]] {
-            let err = SparseVecStorage::<u32, f64>::try_from_iter(input).unwrap_err();
-
-            assert_eq!(err, SparseVecStorageError::UnsortedIndices { index: 3 });
-        }
-    }
-
-    #[test]
-    fn array_vec_unsorted_indices_with_zero_value() {
-        for input in [[(5, 1.0), (3, 0.0)], [(5, 0.0), (3, 1.0)]] {
-            let err = SparseArrayVecStorage::<u32, f64, 3>::try_from_iter(input).unwrap_err();
-
-            assert_eq!(
-                err,
-                SparseArrayVecStorageError::UnsortedIndices { index: 3 }
-            );
-        }
-    }
-
-    #[test]
-    fn vec_duplicate_indices_with_zero_value() {
-        for input in [
-            [(3, 0.0), (3, 1.0)],
-            [(3, 1.0), (3, 0.0)],
-            [(3, 0.0), (3, 0.0)],
-        ] {
-            let err = SparseVecStorage::<u32, f64>::try_from_iter(input).unwrap_err();
-
-            assert_eq!(err, SparseVecStorageError::DuplicateIndices { index: 3 });
-        }
-    }
-
-    #[test]
-    fn array_vec_duplicate_indices_with_zero_value() {
-        for input in [
-            [(3, 0.0), (3, 1.0)],
-            [(3, 1.0), (3, 0.0)],
-            [(3, 0.0), (3, 0.0)],
-        ] {
-            let err = SparseArrayVecStorage::<u32, f64, 3>::try_from_iter(input).unwrap_err();
-
-            assert_eq!(
-                err,
-                SparseArrayVecStorageError::DuplicateIndices { index: 3 }
-            );
-        }
-    }
-
-    const SORTED_WITH_ZEROS: [(u32, f64); 6] =
-        [(0, 0.0), (1, 0.5), (2, 0.0), (3, -0.0), (4, -2.0), (5, 0.0)];
-
-    #[test]
-    fn vec_removes_zero_values() {
-        let storage = SparseVecStorage::<u32, f64>::try_from_iter(SORTED_WITH_ZEROS).unwrap();
-
-        assert_eq!(storage.indices(), [1, 4]);
-        assert_eq!(storage.values(), [0.5, -2.0]);
-    }
-
-    #[test]
-    fn array_vec_zero_values_use_no_capacity() {
-        let storage =
-            SparseArrayVecStorage::<u32, f64, 2>::try_from_iter(SORTED_WITH_ZEROS).unwrap();
-
-        assert_eq!(storage.indices(), [1, 4]);
-        assert_eq!(storage.values(), [0.5, -2.0]);
-    }
-
-    #[test]
-    fn array_vec_excess_counts_only_non_zero_values() {
-        let err = SparseArrayVecStorage::<u32, f64, 1>::try_from_iter([
-            (0, 1.0),
-            (1, 0.0),
-            (2, 2.0),
-            (3, 0.0),
-            (4, 3.0),
-        ])
-        .unwrap_err();
-
-        assert_eq!(
-            err,
-            SparseArrayVecStorageError::StorageExceeded { excess: 2 }
-        );
-    }
-
-    #[test]
-    fn array_vec_exceeded_capacity_before_unsorted_zero_value() {
-        let err =
-            SparseArrayVecStorage::<u32, f64, 1>::try_from_iter([(1, 1.0), (5, 2.0), (3, 0.0)])
-                .unwrap_err();
-
-        assert_eq!(
-            err,
-            SparseArrayVecStorageError::StorageExceeded { excess: 1 }
-        );
-    }
-
-    #[test]
-    fn array_vec_unsorted_zero_value_before_exceeded_capacity() {
-        let err =
-            SparseArrayVecStorage::<u32, f64, 1>::try_from_iter([(5, 1.0), (3, 0.0), (7, 2.0)])
-                .unwrap_err();
-
-        assert_eq!(
-            err,
-            SparseArrayVecStorageError::UnsortedIndices { index: 3 }
-        );
-    }
-
-    #[test]
-    fn array_vec_unsorted_entry_that_does_not_fit() {
-        let err =
-            SparseArrayVecStorage::<u32, f64, 1>::try_from_iter([(5, 1.0), (3, 2.0)]).unwrap_err();
-
-        assert_eq!(
-            err,
-            SparseArrayVecStorageError::UnsortedIndices { index: 3 }
-        );
-    }
-
-    #[test]
-    fn array_vec_duplicate_entry_that_does_not_fit() {
-        let err =
-            SparseArrayVecStorage::<u32, f64, 1>::try_from_iter([(5, 1.0), (5, 2.0)]).unwrap_err();
-
-        assert_eq!(
-            err,
-            SparseArrayVecStorageError::DuplicateIndices { index: 5 }
-        );
-    }
-
-    fn change_one_index_and_one_value<S>(storage: &mut S)
-    where
-        S: SparseStorageMut<usize, f64>,
-    {
-        storage.indices_mut()[1] = 5;
-        storage.values_mut()[2] = 4.0;
-    }
-
-    #[test]
-    fn vec_mutable_slices_change_entries() {
-        let mut storage =
-            SparseVecStorage::<usize, f64>::try_from_iter([(1, 0.5), (3, 2.0), (7, -1.0)]).unwrap();
-
-        change_one_index_and_one_value(&mut storage);
-
-        assert_eq!(storage.indices(), [1, 5, 7]);
-        assert_eq!(storage.values(), [0.5, 2.0, 4.0]);
-    }
-
-    #[test]
-    fn array_vec_mutable_slices_change_entries() {
-        let mut storage =
-            SparseArrayVecStorage::<usize, f64, 4>::try_from_iter([(1, 0.5), (3, 2.0), (7, -1.0)])
-                .unwrap();
-
-        change_one_index_and_one_value(&mut storage);
-
-        assert_eq!(storage.indices(), [1, 5, 7]);
-        assert_eq!(storage.values(), [0.5, 2.0, 4.0]);
-    }
-}
+mod tests;

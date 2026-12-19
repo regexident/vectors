@@ -1,9 +1,9 @@
 use num_traits::Num;
 
-use crate::common::dot_mixed;
+use crate::common::{assert_same_dimension, dot_mixed, sum_products};
 use crate::dense::DenseVector as _;
 use crate::sparse::{GenericSparseVec, SparseStorage, SparseVector as _};
-use crate::{Dot, Index, Value};
+use crate::{Dot, Index};
 
 use super::{DenseStorage, GenericDenseVec};
 
@@ -21,18 +21,16 @@ where
     fn dot(&self, rhs: &GenericDenseVec<T, S2>) -> <Self as Dot<GenericDenseVec<T, S2>>>::Output {
         let lhs_slice = self.storage.values();
         let rhs_slice = rhs.storage.values();
-        assert_eq!(lhs_slice.len(), rhs_slice.len(), "dimension mismatch");
-        lhs_slice
-            .iter()
-            .zip(rhs_slice.iter())
-            .fold(T::zero(), |sum, (lhs, rhs)| sum + ((*lhs) * (*rhs)))
+        assert_same_dimension(lhs_slice.len(), rhs_slice.len());
+
+        sum_products(lhs_slice, rhs_slice)
     }
 }
 
 impl<Idx, T, S, S2> Dot<GenericSparseVec<Idx, T, S2>> for GenericDenseVec<T, S>
 where
     Idx: Index,
-    T: Value,
+    T: Copy + Num,
     S: DenseStorage<T>,
     S2: SparseStorage<Idx, T>,
 {
@@ -60,7 +58,7 @@ where
 }
 
 #[cfg(all(test, feature = "std"))]
-mod test2 {
+mod tests {
     use approx::assert_relative_eq;
 
     use crate::TryFromIterator;

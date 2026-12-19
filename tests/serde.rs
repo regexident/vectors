@@ -65,7 +65,7 @@ fn dense_vec_does_not_read_as_array_vec_with_less_capacity() {
     assert!(
         error
             .to_string()
-            .starts_with("storage capacity exceeded by 1")
+            .starts_with("storage capacity exceeded by at least 1")
             && error.to_string().ends_with("at line 1 column 14"),
         "{error}"
     );
