@@ -20,6 +20,40 @@ Please make sure to add your changes to the appropriate categories:
 
 ### Added
 
+- n/a
+
+### Changed
+
+- n/a
+
+### Deprecated
+
+- n/a
+
+### Removed
+
+- n/a
+
+### Fixed
+
+- n/a
+
+### Performance
+
+- n/a
+
+### Security
+
+- n/a
+
+### Other
+
+- n/a
+
+## [0.6.0] - 2026-12-19
+
+### Added
+
 - Add `TryFromCanonicalPairs`, a fallible form of `FromCanonicalPairs` that returns an error if the storage cannot hold all pairs. The storages `SparseVecStorage` and `SparseArrayVecStorage` implement it.
 - Add `checked_add`, `checked_sub`, and `checked_mul_add` for sparse vectors. They return an error if the result does not fit in the storage. The result always fits in a `SparseVec`.
 - Add `MulAssign<T>` for `SparseVec` and `SparseArrayVec`. It scales the stored values in place and does not allocate, unless a product is zero.
