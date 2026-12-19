@@ -289,6 +289,29 @@ where
     }
 }
 
+#[cfg(feature = "alloc")]
+impl<Idx, T> SparseVecStorage<Idx, T> {
+    /// Wraps two buffers that already satisfy the invariants of the storage.
+    ///
+    /// The indices must be strictly increasing, the values must not be zero,
+    /// and the buffers must have the same length.
+    pub(super) fn from_buffers(indices: Vec<Idx>, values: Vec<T>) -> Self
+    where
+        Idx: Ord,
+    {
+        debug_assert_eq!(indices.len(), values.len());
+        debug_assert_strictly_increasing(&indices);
+
+        Self { indices, values }
+    }
+
+    /// The capacities of the buffers of the indices and of the values.
+    #[cfg(test)]
+    pub(super) fn capacities(&self) -> (usize, usize) {
+        (self.indices.capacity(), self.values.capacity())
+    }
+}
+
 /// Constructs a [`SparseVecStorage`] from a sorted, unique iterator.
 ///
 /// The indices of all entries must be strictly increasing. This includes

@@ -10,6 +10,8 @@ use serde::{Serialize, Serializer};
 use alloc::vec::Vec;
 
 #[cfg(feature = "alloc")]
+use crate::common::shrink_grown_buffer;
+#[cfg(feature = "alloc")]
 use crate::dense::DenseVecStorage;
 use crate::dense::{
     DenseArrayVecStorage, DenseArrayVecStorageError, DenseStorage, GenericDenseVec,
@@ -57,6 +59,8 @@ where
 /// values after the first value that does not fit. The deserializer also
 /// never asks for memory for more values than it has received, so a number
 /// of values that the input states does not cause a reservation of memory.
+/// After the last value, a heap storage releases the memory that it does not
+/// use.
 impl<'de, T, S> Deserialize<'de> for GenericDenseVec<T, S>
 where
     T: Deserialize<'de>,
@@ -125,6 +129,9 @@ where
             values.push(value);
         }
 
+        // The buffer grew by doubling. Release the slots that are not in use.
+        shrink_grown_buffer(&mut values);
+
         Ok(Self::from(values))
     }
 }
@@ -153,5 +160,25 @@ where
         }
 
         Ok(Self::from(values))
+    }
+}
+
+#[cfg(all(test, feature = "std"))]
+mod tests {
+    use crate::dense::{DenseVec, DenseVector};
+
+    #[test]
+    fn deserialized_vec_storage_keeps_no_unused_capacity() {
+        // The lengths are around powers of two, where a buffer that grows by
+        // doubling keeps the most unused slots.
+        for length in [1_usize, 5, 768, 1025, 1536] {
+            let values: Vec<f32> = (0..length).map(|value| value as f32).collect();
+            let text = serde_json::to_string(&values).unwrap();
+
+            let vector: DenseVec<f32> = serde_json::from_str(&text).unwrap();
+
+            assert_eq!(vector.values().len(), length);
+            assert_eq!(vector.storage.capacity(), length, "length {length}");
+        }
     }
 }
