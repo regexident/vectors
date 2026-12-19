@@ -1,4 +1,10 @@
 use super::*;
+use std::collections::BTreeMap;
+
+use proptest::collection::vec;
+use proptest::prop_assert_eq;
+use test_strategy::proptest;
+
 use crate::TryFromIterator;
 
 #[test]
@@ -357,4 +363,188 @@ fn vec_from_iter_lossy_accepts_sorted_input() {
 
     assert_eq!(storage.indices(), [2, 5]);
     assert_eq!(storage.values(), [20, 50]);
+}
+
+#[test]
+fn vec_from_iter_lossy_of_sorted_input_keeps_the_last_value_of_each_index() {
+    // The indices 1 and 3 keep their last value, which is not zero. The
+    // indices 2 and 4 end with a zero value, so they disappear, and the
+    // earlier non-zero value of the index 4 does not come back.
+    let storage = SparseVecStorage::<u32, i32>::from_iter_lossy([
+        (1, 10),
+        (1, 0),
+        (1, 11),
+        (2, 20),
+        (2, 0),
+        (3, 0),
+        (3, 30),
+        (4, 40),
+        (4, 0),
+        (5, 50),
+        (5, 51),
+        (5, 52),
+    ]);
+
+    assert_eq!(storage.indices(), [1, 3, 5]);
+    assert_eq!(storage.values(), [11, 30, 52]);
+}
+
+#[test]
+fn array_vec_from_iter_lossy_of_sorted_input_keeps_the_last_value_of_each_index() {
+    // The indices 1 and 3 keep their last value, which is not zero. The
+    // indices 2 and 4 end with a zero value, so they disappear, and the
+    // earlier non-zero value of the index 4 does not come back.
+    let storage = SparseArrayVecStorage::<u32, i32, 16>::from_iter_lossy([
+        (1, 10),
+        (1, 0),
+        (1, 11),
+        (2, 20),
+        (2, 0),
+        (3, 0),
+        (3, 30),
+        (4, 40),
+        (4, 0),
+        (5, 50),
+        (5, 51),
+        (5, 52),
+    ]);
+
+    assert_eq!(storage.indices(), [1, 3, 5]);
+    assert_eq!(storage.values(), [11, 30, 52]);
+}
+
+#[test]
+fn vec_from_iter_lossy_of_unsorted_input_with_zeros_keeps_the_last_value_of_each_index() {
+    let storage = SparseVecStorage::<u32, i32>::from_iter_lossy([
+        (7, 70),
+        (3, 0),
+        (7, 0),
+        (3, 31),
+        (5, 50),
+        (3, 32),
+        (1, 10),
+        (5, 0),
+        (9, 0),
+        (9, 91),
+    ]);
+
+    assert_eq!(storage.indices(), [1, 3, 9]);
+    assert_eq!(storage.values(), [10, 32, 91]);
+}
+
+/// Returns the entries that remain after a later entry of an index replaces
+/// an earlier one and the entries with a zero value are removed.
+fn reference_entries(pairs: &[(u8, i8)]) -> (Vec<u8>, Vec<i8>) {
+    let mut latest = BTreeMap::new();
+
+    for &(index, value) in pairs {
+        latest.insert(index, value);
+    }
+
+    latest.into_iter().filter(|&(_, value)| value != 0).unzip()
+}
+
+#[proptest]
+fn vec_from_iter_lossy_gives_the_reference_entries_for_any_input(
+    #[strategy(vec((0_u8..12, -2_i8..3), 0..40))] pairs: Vec<(u8, i8)>,
+) {
+    let storage = SparseVecStorage::<u8, i8>::from_iter_lossy(pairs.iter().copied());
+    let (indices, values) = reference_entries(&pairs);
+
+    prop_assert_eq!(storage.indices(), indices);
+    prop_assert_eq!(storage.values(), values);
+}
+
+#[proptest]
+fn vec_from_iter_lossy_gives_the_reference_entries_for_sorted_input(
+    #[strategy(vec((0_u8..12, -2_i8..3), 0..40))] mut pairs: Vec<(u8, i8)>,
+) {
+    // The stable sort keeps the order of the pairs of one index.
+    pairs.sort_by_key(|pair| pair.0);
+
+    let storage = SparseVecStorage::<u8, i8>::from_iter_lossy(pairs.iter().copied());
+    let (indices, values) = reference_entries(&pairs);
+
+    prop_assert_eq!(storage.indices(), indices);
+    prop_assert_eq!(storage.values(), values);
+}
+
+#[proptest]
+fn array_vec_from_iter_lossy_gives_the_reference_entries_for_any_input(
+    #[strategy(vec((0_u8..12, -2_i8..3), 0..40))] pairs: Vec<(u8, i8)>,
+) {
+    let storage = SparseArrayVecStorage::<u8, i8, 40>::from_iter_lossy(pairs.iter().copied());
+    let (indices, values) = reference_entries(&pairs);
+
+    prop_assert_eq!(storage.indices(), indices);
+    prop_assert_eq!(storage.values(), values);
+}
+
+#[proptest]
+fn array_vec_from_iter_lossy_gives_the_reference_entries_for_sorted_input(
+    #[strategy(vec((0_u8..12, -2_i8..3), 0..40))] mut pairs: Vec<(u8, i8)>,
+) {
+    // The stable sort keeps the order of the pairs of one index.
+    pairs.sort_by_key(|pair| pair.0);
+
+    let storage = SparseArrayVecStorage::<u8, i8, 40>::from_iter_lossy(pairs.iter().copied());
+    let (indices, values) = reference_entries(&pairs);
+
+    prop_assert_eq!(storage.indices(), indices);
+    prop_assert_eq!(storage.values(), values);
+}
+
+#[test]
+fn unsorted_error_holds_the_index_value_and_not_the_position() {
+    // The entry at position 1 has the index value 4.
+    let vec_error = SparseVecStorage::<u32, f64>::try_from_iter([(10, 1.0), (4, 2.0)]).unwrap_err();
+    let array_error =
+        SparseArrayVecStorage::<u32, f64, 4>::try_from_iter([(10, 1.0), (4, 2.0)]).unwrap_err();
+
+    assert_eq!(
+        vec_error,
+        SparseVecStorageError::UnsortedIndices { index: 4 }
+    );
+    assert_eq!(
+        array_error,
+        SparseArrayVecStorageError::UnsortedIndices { index: 4 }
+    );
+}
+
+#[test]
+fn duplicate_error_holds_the_index_value_and_not_the_position() {
+    // The entry at position 2 has the index value 9.
+    let vec_error =
+        SparseVecStorage::<u32, f64>::try_from_iter([(3, 1.0), (9, 2.0), (9, 3.0)]).unwrap_err();
+    let array_error =
+        SparseArrayVecStorage::<u32, f64, 4>::try_from_iter([(3, 1.0), (9, 2.0), (9, 3.0)])
+            .unwrap_err();
+
+    assert_eq!(
+        vec_error,
+        SparseVecStorageError::DuplicateIndices { index: 9 }
+    );
+    assert_eq!(
+        array_error,
+        SparseArrayVecStorageError::DuplicateIndices { index: 9 }
+    );
+}
+
+#[test]
+fn check_order_accepts_increasing_indices_and_tracks_the_previous_one() {
+    let mut previous = None;
+
+    assert_eq!(check_order(&mut previous, 2_u32), Ok(()));
+    assert_eq!(previous, Some(2));
+    assert_eq!(check_order(&mut previous, 5), Ok(()));
+    assert_eq!(previous, Some(5));
+}
+
+#[test]
+fn check_order_reports_the_reason() {
+    let mut previous = Some(5_u32);
+
+    assert_eq!(check_order(&mut previous, 5), Err(OrderError::Duplicate(5)));
+    assert_eq!(check_order(&mut previous, 2), Err(OrderError::Unsorted(2)));
+    assert_eq!(previous, Some(5));
 }
