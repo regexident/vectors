@@ -26,7 +26,7 @@ use std::ops::AddAssign;
 
 #[cfg(any(feature = "std", feature = "libm"))]
 use num_traits::real::Real;
-use num_traits::{Num, One, Zero};
+use num_traits::{One, Zero};
 
 pub mod dense;
 pub mod sparse;
@@ -172,16 +172,6 @@ impl ToUsize for usize {
         Some(self)
     }
 }
-
-/// Scalar value types that can be stored as vector components.
-///
-/// This trait is implemented for `f32` and `f64`. Implementors must
-/// be [`Num`] (supporting basic arithmetic) and
-/// [`Copy`].
-pub trait Value: Num + Copy {}
-
-impl Value for f32 {}
-impl Value for f64 {}
 
 /// The base trait for vector types. It gives the number of stored components.
 pub trait Vector {

@@ -3,7 +3,7 @@ use num_traits::Num;
 use crate::common::{assert_same_length, dot_mixed, sum_products};
 use crate::dense::DenseVector as _;
 use crate::sparse::{GenericSparseVec, SparseStorage, SparseVector as _};
-use crate::{Dot, Index, Value};
+use crate::{Dot, Index};
 
 use super::{DenseStorage, GenericDenseVec};
 
@@ -30,7 +30,7 @@ where
 impl<Idx, T, S, S2> Dot<GenericSparseVec<Idx, T, S2>> for GenericDenseVec<T, S>
 where
     Idx: Index,
-    T: Value,
+    T: Copy + Num,
     S: DenseStorage<T>,
     S2: SparseStorage<Idx, T>,
 {

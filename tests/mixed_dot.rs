@@ -111,3 +111,13 @@ fn dot_gives_the_same_product_for_all_index_types(
 
     prop_assert_eq!(products, [products[4]; 5]);
 }
+
+#[test]
+fn dot_accepts_integer_components() {
+    let dense: DenseVec<i32> = DenseVec::try_from_iter([1, 2, 3, 4]).unwrap();
+    let sparse: SparseVec<u8, i32> = SparseVec::try_from_iter([(1, 5), (3, -2), (9, 100)]).unwrap();
+
+    // Components 1 and 3 give 2 * 5 + 4 * -2. Index 9 is beyond the dense vector.
+    assert_eq!(dense.dot(&sparse), 2);
+    assert_eq!(sparse.dot(&dense), 2);
+}

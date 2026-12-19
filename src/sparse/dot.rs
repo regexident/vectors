@@ -1,9 +1,9 @@
 use std::ops::{Add, Mul};
 
-use num_traits::Zero;
+use num_traits::{Num, Zero};
 
 use crate::{
-    Dot, Index, Value,
+    Dot, Index,
     common::{PARALLEL_SLICE_LENGTH_MISMATCH, dot_mixed},
     dense::{DenseStorage, DenseVector, GenericDenseVec},
 };
@@ -34,7 +34,7 @@ where
 impl<Idx, T, S, S2> Dot<GenericDenseVec<T, S2>> for GenericSparseVec<Idx, T, S>
 where
     Idx: Index,
-    T: Value,
+    T: Copy + Num,
     S: SparseStorage<Idx, T>,
     S2: DenseStorage<T>,
 {
