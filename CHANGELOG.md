@@ -124,17 +124,17 @@ Please make sure to add your changes to the appropriate categories:
 - `TryFromIterator` and `FromIteratorLossy` traits in crate root for fallible and truncating collection construction.
 - `FromCanonicalPairs` trait for constructing storage from already-canonical pairs.
 - `sparse::util` module with `canonicalize_entries` helper to sort, deduplicate, and drop zero entries from mutable index/value slices.
-- `Storage` trait as foundation for generic vector types.
+- `DenseStorage` and `SparseStorage` traits as the storage abstraction of the generic vector types.
 - `libm` feature for `no_std` support of `Distance::distance` (via `num-traits/libm`).
 
 ### Changed
 
-- `SparseVector` now takes `Idx` as its first type parameter: `SparseVector<Idx, T, S>`.
+- `GenericSparseVec<Idx, T, S>` takes `Idx` as its first type parameter.
 - Cross-type operations (`Dot`, `Distance`) with `DenseVector` require `Idx: Into<usize>`.
 - `SparseVecStorage` and `SparseArrayVecStorage` storage layout changed from AoS to SoA.
 - Construction now uses `TryFromIterator`, `FromIteratorLossy`, and `FromCanonicalPairs`.
 - `Dot<SparseVector<T>>` and `Distance<SparseVector<T>>` now implemented for `DenseVector<T>`.
-- All binary ops (`Add`, `Sub`, `MulAdd`) now consistently take `&Self` for the right-hand side.
+- The binary operators of dense vectors (`Add`, `Sub`, `MulAdd`) and the sparse `MulAdd` take `&Self` for the right-hand side.
 - Replace naïve linear probing dot product algorithm with a galloping one.
 - Updated dependencies:
   - `arrayvec` from `0.4` to `0.7`
@@ -186,7 +186,7 @@ Please make sure to add your changes to the appropriate categories:
 
 - Complete module restructuring into `dense::heap`, `dense::stack`, `sparse::heap`, `sparse::stack` hierarchy.
 - `Dot` trait now returns associated `Scalar` type instead of hard-coded `f64`.
-- `DenseVector` and `SparseVector` no longer wrap components in `Item<T>` — they store `Vec<T>` and `Vec<(usize, T)>` directly.
+- `DenseVector` and `SparseVector` no longer wrap components in `Item<T>`: they store `Vec<T>` and `Vec<(usize, T)>` directly.
 - `IntoIterator` for `DenseVector` now yields `(usize, T)` instead of just `T`.
 - Iteration now uses `ordered_iter` for sparse vector inner/outer joins.
 - Operators now support both owned (`Self`) and reference (`&Self`) right-hand sides.
