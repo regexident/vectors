@@ -183,13 +183,15 @@ pub trait Value: Num + Copy {}
 impl Value for f32 {}
 impl Value for f64 {}
 
-/// The base trait for vector types, covering comparisons,
-/// basic numeric operations, and the dot product.
+/// The base trait for vector types. It gives the number of stored components.
 pub trait Vector {
     /// The type of the `Vector`'s scalar components.
     type Value;
 
-    /// The number of components in `self`.
+    /// The number of stored components of `self`.
+    ///
+    /// For a dense vector, this is its length. For a sparse vector, this is the
+    /// number of stored entries, not the dimension.
     #[must_use]
     fn len(&self) -> usize;
 
