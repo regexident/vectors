@@ -12,7 +12,7 @@ use crate::common::shrink_reserved_buffers;
 #[cfg(feature = "alloc")]
 use alloc::vec::Vec;
 
-use crate::common::PARALLEL_SLICE_LENGTH_MISMATCH;
+use crate::common::assert_parallel_slices;
 use crate::{FromIteratorLossy, Index, TryFromIterator};
 
 #[cfg(feature = "alloc")]
@@ -866,11 +866,7 @@ impl<'a, Idx, T> SparseSliceStorage<'a, Idx, T> {
     }
 
     pub(super) const fn from_canonical_slices(indices: &'a [Idx], values: &'a [T]) -> Self {
-        assert!(
-            indices.len() == values.len(),
-            "{}",
-            PARALLEL_SLICE_LENGTH_MISMATCH
-        );
+        assert_parallel_slices(indices, values);
 
         Self { indices, values }
     }
